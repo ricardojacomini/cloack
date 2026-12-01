@@ -154,6 +154,13 @@ itself when the ticket is finished (Resolved / Closed / Duplicate /
 Archived → cancelled with a note), when it is assigned to the requester by
 any other path (→ approved) or to a third person (→ cancelled naming the
 new owner). Mitigated and Staged keep the request open.</p>
+<p><strong>Collaborator requests</strong> (the <strong>+</strong> on the Collaborators row) work the same
+way: the request waits under the row as <em>awaiting owner</em> until the ticket
+owner clicks Approve or Deny there. A superuser can decide it too, for an
+owner on PTO or an unassigned ticket; the ticket's audit note then says
+"on behalf of @owner". Once approved, the collaborator is listed on the row
+and the ticket shows up in their dashboard's Collaboration section. The owner
+gets no notice of a new request; ask them to open the ticket.</p>
 <h3>4. Read the analytics</h3>
 <pre><code>/dashboard/                              → ticket analytics by
                                             department / project, PI and
