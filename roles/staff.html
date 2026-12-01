@@ -160,7 +160,18 @@ new owner). Mitigated and Staged keep the request open.</p>
                                             resource (GPU / CPU / storage)
 /reports/                                → 8 stock helpdesk reports rendered
                                             inline as Chart.js bar / line charts
+/extensions/ticket-tracking/             → Tracking Helpdesk Tickets: per-owner
+                                            counts + Topics card
 </code></pre>
+<p><strong>Tracking Helpdesk Tickets</strong> (Administration menu) shows your own numbers:
+the tickets you own that were opened or closed in the last 7, 30 or 90 days,
+the ones waiting for a response and the ones not closed by age. The <strong>Topics</strong>
+card below shows what people asked about in your tickets in that window. Every
+number opens the list of exactly those tickets. Administrators see one column
+per engineer.</p>
+<p>The <strong>Ticket Analytics</strong> panel on the dashboard appears for you only when an
+administrator turns it on for staff (Django Admin &gt; Helpdesk Analytics
+Config &gt; Staff can view). ORGB-scoped observers never see either page.</p>
 <p>Every ticket table on the helpdesk dashboard sorts by column header,
 including <strong>Unanswered user replies</strong> and <strong>All tickets</strong>, and those two
 also carry a Queue + Status filter bar (sort links keep the filter, the

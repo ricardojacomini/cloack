@@ -1979,10 +1979,10 @@ interact -l
 interact -a &lt;account&gt; -n 1
 
 # 4 cores, 16GB on a CPU partition
-interact -a &lt;account&gt; -p &lt;cpu-partition&gt; -n 4 -m 16G
+interact -a &lt;account&gt; -p med -n 4 -m 16G
 
 # GPU session
-interact -a &lt;account&gt; -p &lt;gpu-partition&gt; -g 1 -n 4 -m 32G -t 2:00:00
+interact -a &lt;account&gt; -p a100 -g 1 -n 4 -m 32G -t 2:00:00
 </code></pre>
 <p><strong><code>-a &lt;account&gt;</code> is required.</strong> <code>interact</code> never picks the account to charge:
 the old auto-detect took the first of the user's associations, not the Slurm
