@@ -125,7 +125,9 @@ Admin Tools → Class Requests    (/staff/class-review/)
     Approve (creates project, allocation and the &lt;code&gt;-ext-&lt;campus-id&gt; accounts) | Request changes | Deny
 </code></pre>
 <p>Project Reviews also lists <strong>Billing Changes Pending Review</strong> (an IO
-Number changed on Update Project): "Approve Changes" clears the flag.</p>
+Number changed on Update Project): "Approve Changes" clears the flag. Like
+every other approval it needs superuser or <code>elevate_to_superuser</code>; plain
+staff see the pending banner without the button (2026-12-02).</p>
 <h3>1c. Delete an allocation (superuser only)</h3>
 <pre><code>/project/&lt;id&gt;/      → trash icon on the allocation row
 /allocation/&lt;id&gt;/   → &quot;Delete Allocation…&quot; card
@@ -152,6 +154,37 @@ cluster in their Cluster Scope. Django Admin › Slurm Clusters offers the
 cluster-level actions instead: Deploy / Stop / Restart / Build images
 (container clusters), Apply shares, Import from slurmrestd, Update from
 slurmrestd, Check drift.</p>
+<h3>2b. Run the slurm-client Ansible playbook on several nodes</h3>
+<pre><code>Clusters → All Clusters → &lt;bare-metal cluster&gt; → Ansible tab   (superuser only)
+  → Partition, or Nodes (names or wildcards such as csr0*)
+  → Apply changes unticked = preview (--check --diff), ticked = apply
+  → Review (exact nodes + command) → Start
+</code></pre>
+<p>The same command as the Django Admin node button
+(<code>ansible/slurm-client/playbook.yml</code> as <code>coldfront</code> with <code>--become</code>, root on
+each node; it can restart slurmd), with a wider <code>--limit</code>. Only bare-metal
+SlurmNode rows of the cluster are targets; an unknown name or a wildcard
+matching nothing is refused, never dropped. Drain the nodes before an apply.</p>
+<p>It runs in the background in the coldfront container (not the qcluster: a
+qcluster task running longer than ~31 min is handed out again and would start
+a second run), one run per cluster at a time, stopped after
+<code>ANSIBLE_BULK_TIMEOUT</code> seconds (default 6 h, status "timed out"). The tab lists
+the recent runs with status (running, ok, failed, timed out, interrupted =
+the container restarted) and a full-log link; the files are under
+<code>${BASE_DATA}/coldfront/log/ansible/</code> (<code>&lt;run&gt;.json</code>, <code>.log</code>, <code>.rc</code>). Each start
+writes an admin LogEntry on the cluster.</p>
+<p>From a terminal on the management host, from the repo checkout (refresh the
+inventory with <code>./start.sh slurm ansible &lt;cluster&gt;</code> first):</p>
+<pre><code class="language-bash"># list of nodes
+ansible-playbook -i ansible/clusters/&lt;cluster&gt;/inventory.ini ansible/slurm-client/playbook.yml \
+  --limit 'csr001,csr002,ga01'
+
+# by name pattern
+  --limit 'csr0*'
+
+# by partition (the inventory has no partition groups, so ask Slurm for the list)
+  --limit &quot;$(sinfo -h -N -p &lt;partition&gt; -o %N | sort -u | paste -sd,)&quot;
+</code></pre>
 <h3>3. Manage users and PIs</h3>
 <pre><code>Admin Tools → Manage Users   (/user/staff-manage-users/)
   → toggle PI, clear a pending PI request, assign Cluster / Affiliation scope
@@ -175,6 +208,17 @@ Admin Tools → Import Users   (/billing/import-users/)
   on the profile forces <code>/bin/false</code> through every sync.</li>
 <li><strong>Delete All</strong> on Manage Users exists only on hosts running with
   <code>CLOACK_ENV=dev</code>.</li>
+<li><strong>Staff User Profile → Set Password</strong> (writes Django and LDAP) is
+  superuser-only: a staff member who could set a superuser's password could
+  take that account over. Staff keep <strong>Send Password Reset Email</strong> (the link
+  reaches only the user's own inbox) and the TOTP actions (2026-12-02).</li>
+<li>Promotion happens only on <strong>Promote to PI</strong> / Manage Users (POST, with the
+  Affiliation Scope check). The old <code>user-promote-pi</code> link, which promoted
+  on a plain GET, was removed; User Search results link to the Promote to
+  PI page instead.</li>
+<li>The Django Admin <strong>Deploy Ansible</strong> button on a SlurmNode is
+  superuser-only, and so is the per-node <code>node-deploy-ansible</code> route (it was
+  open to cluster-scoped staff; no page links it).</li>
 </ul>
 <h3>3b. Grant the Financial role</h3>
 <pre><code>Django Admin → Groups → Financial → add the user
@@ -228,6 +272,48 @@ Django Admin → Financial affiliations → Add → user + affiliation (one row 
   is superuser and elevated-staff only; the PI of the allocation can no
   longer open it (it writes the billing type, <code>is_billable</code> and the IO with
   no validation).</li>
+</ul>
+<h3>3d. Give a staff member read-only access to Admin Tools (Admin viewer)</h3>
+<pre><code>Django Admin → Users → &lt;user&gt; → Permissions → tick &quot;Admin viewer status&quot;
+</code></pre>
+<ul>
+<li>The account must have <strong>Staff status</strong>. The checkbox is refused together
+  with <strong>Superuser status</strong> (a superuser already sees everything) or with
+  <strong>elevate_to_superuser</strong> on the User profile (an Admin viewer approves
+  nothing). It is stored as the auth group "Admin viewer", which carries no
+  Django permissions; the checkbox is the only control, so the group is
+  left out of the Groups selector.</li>
+<li>What opens, read-only, for every affiliation: the <strong>Admin Tools (read-only)</strong>
+  menu with All Projects / Allocations / Classes / Storage, Project Reviews,
+  Storage Review, Class Requests, Allocation Requests, Change Requests,
+  Promote to PI, Manage Users, User Search, Audit Trail (CSV export
+  included) and API Token Usage, plus the detail pages those lists link to
+  (Project, Allocation, Class, change request, Staff User Profile). An
+  Affiliation or Cluster Scope on the account does not narrow these pages.</li>
+<li>What stays superuser-only: Sync Accounts, Import Departments, Import Users
+  (and its Export Users CSV), Import ToS, Project Recovery, Clusters and
+  Django Admin.</li>
+<li><strong>The account changes nothing anywhere in the portal</strong>, including the
+  staff actions it had before (Promote / Demote PI, Clear PI request, Clear
+  review, the reset e-mail or removing TOTP on Staff User Profile, Login
+  As). Every POST is refused with "Read-only account (Admin viewer): changes
+  are disabled", except logout, ToS acceptance, the personal theme and the
+  User Search query. A few routes that write on a plain GET
+  (<code>project-review-complete</code>, <code>allocation-renew</code>,
+  <code>allocation-change-delete-attribute</code>) and Login As are refused whatever
+  the method. Buttons are greyed out on the page; the server refuses the
+  write either way, and each refusal is logged in coldfront
+  (<code>admin viewer refused user= method= path=</code>).</li>
+<li><strong>Billing Management</strong> (Billing Report, Billing Report by PI, Rate
+  Management, Hardware Credits, IO Numbers) opens as for any staff member,
+  read-only. The Billing Report shows no Compute Billing card, no Delete /
+  bulk delete, no Credit button and the payment status as text; IO Numbers
+  shows IO SAP / Name SAP / PI match as text, without Edit, Pause / Resume or
+  the Double-check IO bookmark; Hardware Credits has no Add. The report
+  downloads (Billing File, IO, Detail, Chargebacks, PDF, invoices) stay: they
+  read the files and data already there.</li>
+<li>The helpdesk is a separate app: this role does not change anything there.</li>
+<li>To give the person write access back, untick the checkbox.</li>
 </ul>
 <h3>4. Reset a stale OTP credential</h3>
 <pre><code>docker exec keycloak bash -c '/opt/keycloak/bin/kcadm.sh ...'
