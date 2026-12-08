@@ -315,6 +315,34 @@ Django Admin → Financial affiliations → Add → user + affiliation (one row 
 <li>The helpdesk is a separate app: this role does not change anything there.</li>
 <li>To give the person write access back, untick the checkbox.</li>
 </ul>
+<h3>3e. Watch a cluster live (Cluster Observatory)</h3>
+<pre><code>Admin Tools → Cluster Observatory (/cluster/observatory/)
+</code></pre>
+<p>GPU capacity per pool (in use, planned by backfill, reserved, free, down),
+why jobs are pending (waiting for GPUs, held by a limit, the job itself),
+queue speed by request size (median first), and every PI with jobs, each
+account with a <strong>Jobs</strong> panel and the jobstats report of its running jobs.
+Opens to superusers, Admin viewers and staff with the cluster in their
+Cluster Scope; the <strong>Cluster</strong> combo appears with more than one active
+cluster. The pages read one stored reading per cluster: the collector
+(<code>cluster-observatory</code>, every minute) reads slurmrestd <code>/nodes</code> and <code>/jobs</code>,
+and <code>/shares</code> every 15 minutes. No page calls Slurm.</p>
+<p>The collector is off outside dev. To turn it on for a cluster:</p>
+<pre><code>docker exec coldfront coldfront observatory_probe --cluster &lt;name&gt; --build   # read-only: times the reads, builds a reading in memory
+# acceptable? then in the host-local coldfront.env:
+CLUSTER_OBSERVATORY_ENABLED=True
+# and recreate coldfront + qcluster (env_file is read at create)
+</code></pre>
+<p>PIs see their own accounts in the card at the top of <strong>Jobs → Metrics</strong>.</p>
+<p><strong>Finished jobs</strong> (bottom of the page) reads the job records instead of the
+collector, so it works with the collector off: pick the dates and press
+<strong>Show</strong> (or follow the <strong>Finished jobs</strong> link in the page header) for GPU
+and CPU hours by school, by department and by user, the average weekly
+wait, weekly GPU hours by partition and the ten longest waits of each month,
+for the selected cluster and the jobs that ended in the range. The wait is
+start − eligible (time on a dependency or a hold is not counted); unlike
+queue speed, a job waiting on an account limit still counts. These cards used
+to end the Billing Report by PI, where they ignored the PI and IO filter.</p>
 <h3>4. Reset a stale OTP credential</h3>
 <pre><code>docker exec keycloak bash -c '/opt/keycloak/bin/kcadm.sh ...'
 </code></pre>
@@ -468,6 +496,11 @@ the deny reason is the <code>description</code> change on the same row.</p>
 <td><code>refresh-rates-lua</code></td>
 <td>hourly</td>
 <td>Refresh the four Lua files of every active cluster, <code>manage_config</code> or not: <code>rates.lua</code> and <code>qos_config.lua</code> from the database (an effective-date rollover on Jan 1 reaches the file without a rate save), <code>cli_filter.lua</code> and <code>job_submit.lua</code> copied from the repo. Writes and runs <code>scontrol reconfigure</code> only when the bytes change. The same writer runs at coldfront boot and with <code>coldfront refresh_cluster_lua [--cluster NAME] [--dry-run]</code> after a <code>git merge</code>; a configless login still needs <code>systemctl restart sackd</code> for a new <code>cli_filter.lua</code>. Automatic <code>rates.lua</code> writes off with <code>BILLING_RATE_LUA_AUTO_EXPORT=False</code>; partitions left out with <code>RATES_LUA_EXCLUDE_PARTITIONS</code> (default <code>*_condo</code>).</td>
+</tr>
+<tr>
+<td><code>cluster-observatory</code></td>
+<td>every minute</td>
+<td>Cluster Observatory reading of each active cluster (slurmrestd <code>/nodes</code>, <code>/jobs</code>; <code>/shares</code> every 15 min), a history point every 5 min, GPU job starts for queue speed. Returns SKIP unless <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (on in dev); run <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code> first.</td>
 </tr>
 <tr>
 <td><code>sync-bare-metal-topology</code></td>

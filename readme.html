@@ -1230,7 +1230,7 @@ shown to PIs or managers.</p>
 <tr>
 <td><code>SlurmJob</code></td>
 <td><code>collect_sacct</code> (from <code>sacct</code>) — runs every 15 min</td>
-<td>Per-job records — source of truth for Job Metrics dashboard</td>
+<td>One record per run of a job (a requeued job has one row per run, <code>restart_cnt</code>) — source of truth for Job Metrics dashboard and the invoice</td>
 </tr>
 <tr>
 <td><code>SlurmAccountUsagePeriod</code></td>
@@ -1240,18 +1240,23 @@ shown to PIs or managers.</p>
 </tbody>
 </table>
 <p><strong>Job data collection</strong> (<code>collect_sacct</code>, every 15 min):</p>
-<pre><code class="language-bash"># Collect last 7 days of per-job data from sacct
-coldfront collect_sacct --current-week
-
-# Collect current month
-coldfront collect_sacct --current-month
+<pre><code class="language-bash"># Collect the last 7 days / the current month (REST by default; on a
+# bare-metal cluster such as cluster-x add --use-cli, REST pulls this size
+# OOM-killed slurmrestd)
+coldfront collect_sacct --current-week --use-cli
+coldfront collect_sacct --current-month --use-cli
 
 # Import from a pipe-delimited sacct dump file (for dev/testing)
 coldfront collect_sacct --from-file coldfront/templates/jobs_usage.csv
 
-# Dry-run (parse and log, no DB writes)
-coldfront collect_sacct --dry-run
+# Dry-run (one line per run, &quot;run N STATE&quot;; no DB writes)
+coldfront collect_sacct --cluster &lt;cluster&gt; --days 1 --use-cli --dry-run
 </code></pre>
+<p>Every run of a requeued job is imported (<code>sacct --duplicates</code>) and billed,
+and so are OUT_OF_MEMORY and DEADLINE jobs and heterogeneous-job components;
+NODE_FAIL is imported and never billed, BOOT_FAIL is never imported. A
+re-import runs consecutive days through tomorrow and is never stopped halfway;
+see <code>docs/admin-guide-cli.md</code> ("Requeued jobs: one ledger row per run").</p>
 <p><strong>Billing aggregation — manual only.</strong> <code>SlurmAccountUsagePeriod</code> rows (the "Usage &amp; Charges" table on <code>/billing/report/</code>) are <strong>never</strong> written by a scheduled task or by the <code>./start.sh deploy</code> seeding flow. Staff must press <strong>Compute Billing</strong> on <code>/billing/report/</code>, which internally runs:</p>
 <pre><code class="language-bash"># Recompute the is_billable classification on all AllocationBilling rows
 coldfront recalculate_billing --all

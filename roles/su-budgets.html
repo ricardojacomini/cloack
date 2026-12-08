@@ -106,13 +106,13 @@ you mean.</p>
 <td><strong>Accounting total</strong></td>
 <td>TRES-minutes the slurmdbd rollup credited to the account in the period, sub-accounts included. No decay, clipped to the window, includes every run of a requeued job. slurmdbd adds each hour at the top of the next one, so it trails real time by up to an hour. The figure a bill is based on.</td>
 <td><code>sreport -T billing cluster AccountUtilizationByUser account=&lt;acct&gt; start=&lt;period start&gt; end=now -P</code> (row with an empty Login = the account)</td>
-<td><code>sbalance</code> "Used", Portal "N SU used this period", <code>Budget (SU)</code> usage on Project Detail and Submit Job (via the 15-min sync)</td>
+<td><code>sbalance</code> "Used", Portal "N SU used this period"</td>
 </tr>
 <tr>
 <td><strong>Per-job sum</strong></td>
-<td><code>AllocTRES billing x elapsed / 3600</code> per job record.</td>
-<td><code>sacct -X -D -A &lt;acct&gt; -S &lt;period start&gt; --format=JobID,Elapsed,AllocTRES -P</code> (<code>-X</code> drops steps, <code>-D</code> keeps the earlier runs of requeued jobs; without <code>-D</code> the sum is low)</td>
-<td>Job Metrics, the invoice (<code>SlurmJob.billing_su</code>), ad-hoc scripts</td>
+<td><code>AllocTRES billing x elapsed / 3600</code> per run of a job, the whole run in the month it started (not clipped to the window). Since December 2026 the ledger (<code>SlurmJob</code>) has one row per run, so it counts every run of a requeued job like the accounting total; earlier months hold only the last run.</td>
+<td><code>sacct -X -D -A &lt;acct&gt; -S &lt;period start&gt; --format=JobID,Restarts,State,Elapsed,AllocTRES -P</code> (<code>-X</code> drops steps, <code>-D</code> keeps the earlier runs of requeued jobs; without <code>-D</code> the sum is low)</td>
+<td>Job Metrics, the invoice (<code>SlurmJob.billing_su</code>), <code>Budget (SU)</code> usage on Project Detail and Submit Job (via the 15-min sync), ad-hoc scripts</td>
 </tr>
 </tbody>
 </table>
@@ -252,7 +252,7 @@ and immediately on an allocation change). Check the result with
 <td><strong>Budget (SU)</strong></td>
 <td>staff</td>
 <td>Allocation Attributes</td>
-<td>The granted budget. An explicit <code>0</code> means <strong>unlimited</strong> on any tier (the cap is then the only ceiling); only an allocation with no <code>Budget (SU)</code> attribute at all falls back to the cluster seed</td>
+<td>The granted budget. <code>-1</code> (or blank) means <strong>unlimited</strong> on any tier (the cap is then the only ceiling); <code>0</code> means no jobs (submission held, since migration 0228); only an allocation with no <code>Budget (SU)</code> attribute at all falls back to the cluster seed</td>
 </tr>
 <tr>
 <td><strong>Reset the counter</strong></td>
@@ -297,10 +297,20 @@ and how much running jobs still hold.</p>
   invoice can exceed the cap the PI set. Whether invoices are capped at
   <code>min(usage, cap)</code> is a billing policy; check the Billing Report before
   promising either.</li>
-<li><code>SlurmJob</code> keeps one row per job. If a preemptible (scavenger) job was
-  requeued, only its last run is in that row while <code>sreport</code> counts every
-  run. Compare <code>sacct -X -D</code> with <code>sreport -T billing</code> for the month before
-  trusting a per-job sum in a dispute.</li>
+<li><code>SlurmJob</code> keeps one row per run of a job since December 2026: a requeued
+  job (preempted, <code>scontrol requeue</code>, or a job that requeues itself at its
+  time limit) has a row per run, and each run is billed (the earlier runs
+  normally show state <code>REQUEUED</code>), as <code>sreport</code> counts them. <code>OUT_OF_MEMORY</code>
+  and <code>DEADLINE</code> runs are imported and billed too; <code>NODE_FAIL</code> stays free.
+  December 2026 is complete only after the post-deploy re-import (see the
+  CLI guide). Months before December 2026 hold only the last run and have no
+  <code>OUT_OF_MEMORY</code> / <code>DEADLINE</code> jobs, so their invoices can be below
+  <code>sreport</code> by those runs. The portal shows a
+  later run as <code>&lt;jobid&gt; (run N)</code>, N = restart count + 1 (the first run has no
+  label); see every run with
+  <code>sacct -j &lt;jobid&gt; -D -X --format=JobID,Restarts,State,Start,End,ElapsedRaw,AllocTRES -P</code>.</li>
+<li>Each component of a heterogeneous job is its own row, under the
+  component's raw job id (sacct <code>JobIDRaw</code>), and is billed on its own.</li>
 <li>The spend cap card reads the accounting total from slurmdbd's usage
   rollup (through slurmrestd, the same tables <code>sreport</code> reads) and reuses it
   for 15 minutes per web worker. It never reads job records, and nothing is
@@ -322,7 +332,7 @@ and how much running jobs still hold.</p>
 <tbody>
 <tr>
 <td><code>Budget (SU)</code></td>
-<td>SU; explicit <code>0</code> = unlimited (any tier); attribute absent = cluster seed</td>
+<td>SU; <code>-1</code> or blank = unlimited (any tier); <code>0</code> = no jobs (submission held); attribute absent = cluster seed</td>
 <td><code>GrpTRESMins=billing</code> (with Extra and the cap)</td>
 </tr>
 <tr>
