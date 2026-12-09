@@ -145,7 +145,14 @@ the affiliation the project was created under.</p>
 <h3>3. Look after IO Numbers</h3>
 <p><strong>IO Numbers</strong> lists every IO in your scope with the projects and
 allocations it funds and whether it is paused. <strong>Edit</strong> changes the label,
-type, direction and availability; the pause button stops billing on that IO.</p>
+type, direction and the two switches <strong>Active</strong> and <strong>Available</strong>; the pause
+button stops billing on that IO.</p>
+<p>The <strong>Active</strong> column tells the two switches apart. <em>Inactive</em> (red) means
+job submission is blocked on the paid allocations the IO funds, unless they
+also have another active Pay IO; ticking <strong>Active</strong> again on Edit reopens
+them at the next sync. <em>Not available</em> (grey) only means the IO is no longer
+offered for new projects or allocations: what it already funds keeps running.
+Neither changes what is charged; only the pause does.</p>
 <p><strong>IO SAP</strong> records whether the number is active in the institution's SAP
 Cost Centers. The external-link button on the row opens the ServiceNow
 lookup for that number in a new tab (it uses your own ServiceNow session;

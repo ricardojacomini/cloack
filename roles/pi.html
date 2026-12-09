@@ -369,7 +369,7 @@ Number or the project's storage.</p>
 <p>The allocation-level <strong>pay</strong> link is what counts. A paid allocation
 without one is frozen on the Slurm side: its account is neither created
 nor touched, and the allocation page shows the hold. A paid allocation can
-never be saved without a pay IO; paused or inactive IO Numbers are refused
+never be saved without a pay IO; paused, inactive or not-available IO Numbers are refused
 as new links (existing links are kept). Changing the IO Number on Update
 Project puts the project under <strong>Billing Changes Pending Review</strong> and
 opens a ticket for staff to validate it.</p>
@@ -384,9 +384,35 @@ untouched: you keep computing for free. A helpdesk ticket is opened so staff
 know; resuming (▶) is a deliberate action that resolves it.</p>
 <p>The pause is refused when the IO co-funds an allocation with another live IO
 (pause those too, or ask staff to split the allocation) or funds a
-Hardware-Credit (condo) allocation. <em>Active</em> is different: unchecking it hides
-the IO from new pickers but existing links <strong>keep billing</strong>; use Pause to
-stop charges.</p>
+Hardware-Credit (condo) allocation.</p>
+<p>Edit Cost Center has two more switches, and they are not the same thing:</p>
+<table>
+<thead>
+<tr>
+<th>Switch</th>
+<th>Unticked means</th>
+<th>Jobs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Active</strong></td>
+<td>The IO is <em>inactive</em>: job submission is blocked on every paid allocation left without an active Pay IO, and the IO takes no new project or allocation. What already ran is still billed.</td>
+<td>Blocked</td>
+</tr>
+<tr>
+<td><strong>Available for new projects and allocations</strong></td>
+<td>The IO is no longer offered for <em>new</em> projects and allocations. What it already funds keeps running and keeps billing.</td>
+<td>Not affected</td>
+</tr>
+</tbody>
+</table>
+<p>Use <strong>Available</strong> for a fund you are winding down, and <strong>Active</strong> when the
+fund must stop paying for jobs. You turn either back on yourself: tick the
+box and save (an inactive IO releases its allocations at the next sync,
+within about 15 minutes). An allocation that also has another active Pay IO
+stays open. Unlike the pause, making an IO inactive does not stop charges for
+work that already ran and opens no ticket.</p>
 <h3>Spend cap: dollars vs SU</h3>
 <table>
 <thead>
