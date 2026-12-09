@@ -105,10 +105,14 @@ description must have at least 50 words (scientific justification, methodology a
   OrgB) and reports $0 while staying fully provisioned.</li>
 <li><strong>Project Storage</strong> is requested AFTER creation, from the "Project
   Storage" card on the project page (Project Storage TB = total capacity,
-  includes the Cache; staff approve in Storage Review).</li>
+  includes the Cache; staff approve in Storage Review). Size the Cache
+  to your working set (the data your jobs read in a typical week): it
+  can grow quickly, but shrinking it means copying every file out to
+  long-term storage first, which can take days or weeks, and the larger
+  Cache is billed until that is done.</li>
 <li><strong>Spend cap</strong>: a new paid allocation starts with its cap <strong>not set</strong>,
-  and job submission on that Slurm account is held until you set
-  <code>Weekly Cap ($)</code> / <code>Weekly Cap (SU)</code> or click <strong>No cap</strong> (see §4).
+  and job submission on that Slurm account is held until you set a
+  cap in SU on the Spend Cap card or click <strong>No cap</strong> (see §4).
   Free allocations start with no cap.</li>
 </ul>
 <p>Submitting the request opens a helpdesk ticket in <strong>your</strong> name: you get the
@@ -170,10 +174,13 @@ with the same date and who removed them). Adding them back restores access.</p>
   <strong>and</strong> you set a cap or click <strong>No cap</strong>. Until then your members see
   <code>Invalid account</code> when they submit; the account appears within seconds
   of your choice.</li>
-<li>Unit: <code>$</code> or <strong>SU</strong> (1 SU = $0.001). <code>Weekly Cap (SU)</code> is SU, not
-  core-hours: a core-hour costs the partition's billing weight in SU, so
-  1,000 SU is $1.00 whatever the partition. If both fields are set the
-  dollar cap wins.</li>
+<li>Unit: the card follows the "No charge" (billing dormant) setting. While
+  it is on, everyone sees SU only (the figure, the gauge, the form and the
+  confirmation message), and a cap set in dollars appears as its SU figure
+  (1 SU = $0.001). When billing is live you pick <strong>$</strong> or <strong>SU</strong> in the
+  form, and the gauge follows your choice. SU is not core-hours: a
+  core-hour costs the partition's billing weight in SU. If both fields are
+  set the dollar cap wins.</li>
 <li>Period: the field is named Weekly, but the window is the cluster's
   <strong>usage reset period</strong>, when Slurm clears the counter the cap is
   checked against. The cap card says which one applies ("per month",
@@ -386,19 +393,19 @@ stop charges.</p>
 <tr>
 <th>Cap</th>
 <th>Stored as</th>
-<th>When to use</th>
+<th>Who sets it</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>Weekly Cap ($)</code></td>
-<td><code>$X × 1,000 × 60</code> billing-minutes</td>
-<td>Most allocations. A predictable spend bound per usage period.</td>
-</tr>
-<tr>
 <td><code>Weekly Cap (SU)</code></td>
 <td><code>SU × 60</code> billing-minutes</td>
-<td>When you think in Slurm's own units. 1,000 SU = $1.00.</td>
+<td>The PI or staff, from the Spend Cap card (the only unit while billing is dormant).</td>
+</tr>
+<tr>
+<td><code>Weekly Cap ($)</code></td>
+<td><code>$X × 1,000 × 60</code> billing-minutes</td>
+<td>The PI or staff, once billing is live; while it is dormant the card shows it as its SU figure (1,000 SU = $1.00).</td>
 </tr>
 </tbody>
 </table>

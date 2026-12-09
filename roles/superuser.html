@@ -343,6 +343,12 @@ for the selected cluster and the jobs that ended in the range. The wait is
 start − eligible (time on a dependency or a hold is not counted); unlike
 queue speed, a job waiting on an account limit still counts. These cards used
 to end the Billing Report by PI, where they ignored the PI and IO filter.</p>
+<p><strong>Save as PDF</strong> (page header) opens the browser's print dialog with a report
+layout: the header of the invoice PDF (logo and organization from Invoice
+Settings), "Cluster <name>", the time of the reading, the Finished jobs dates
+and who printed it; every list open (the top-10 lists and each PI's accounts),
+no menus or forms, Finished jobs on its own page. Press <strong>Show</strong> first to
+include Finished jobs; choose "Save as PDF" as the printer.</p>
 <h3>4. Reset a stale OTP credential</h3>
 <pre><code>docker exec keycloak bash -c '/opt/keycloak/bin/kcadm.sh ...'
 </code></pre>
@@ -716,7 +722,7 @@ create projects under them:</p>
 </tr>
 <tr>
 <td><code>/admin/cloack_sync/siteconfiguration/</code></td>
-<td>Theme, footer links, maintenance mode, overdue pause window, "No charge" mode (the last two also from the gear on the Billing Report, superusers only)</td>
+<td>Theme, footer links, maintenance mode, overdue pause window, "No charge" mode (the last two also from the gear on the Billing Report, superusers only; while "No charge" is on, the Spend Cap card and its messages show SU only to everyone, staff included, and the $ come back when it is turned off)</td>
 </tr>
 <tr>
 <td><code>/admin/cloack_sync/costcenter/</code></td>

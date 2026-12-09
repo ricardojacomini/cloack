@@ -563,7 +563,10 @@ TOTAL capacity and it INCLUDES the <strong>Cache</strong> (the flash/SSD share â
 20T cold" in the old vocabulary = cache 10 / total 30). PIs request it from the
 <strong>Project Storage card on Project Detail</strong> (the Create/Update Project forms no
 longer carry storage): the request is pending until staff approves or denies it
-in the <strong>Storage Review</strong> queue. Approval applies the values to the project,
+in the <strong>Storage Review</strong> queue. The request form opens with a cache sizing
+notice: the Cache can grow quickly, but shrinking it means copying every file
+out to long-term storage first (days or weeks, billed at the larger Cache until
+done), so PIs start with their weekly working set. Approval applies the values to the project,
 recalculates AllocationBilling, and best-effort provisions WekaFS (no-op while
 the cluster kill-switch is off â€” the CLUSTER-X ticket opened at submit covers
 manual provisioning). Provisioning creates <strong>one WekaFS filesystem per PI</strong>

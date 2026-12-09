@@ -875,6 +875,113 @@ TRESBillingWeights="CPU=55.5,Mem=5.328G,GRES/gpu=555"
                 
 
                 <div class="card">
+                  <div class="card-header" id="h45">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c45"
+                              aria-expanded="false">Billing weights per node type</button>
+                    </h5>
+                  </div>
+                  <div id="c45" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Stock Slurm bills a job with its partition's <code>TRESBillingWeights</code>, so a
+partition with two kinds of hardware can carry only one price. The CLOACK slurmctld carries a
+patch that bills each node with the <code>TRESWeights=</code> of its own <code>NodeName</code>
+line. Without any node weights the billing is identical to stock.</p>
+
+<h5>How a job is billed</h5>
+<ul>
+  <li><strong>One node type:</strong> that type's weights, as a partition weight would.</li>
+  <li><strong>Several types</strong> (allowed unless the partition is "Same type only"): per
+      TRES, each type's part times its weight, summed, then combined per
+      <code>PriorityFlags</code> (with MAX_TRES, the largest dimension of the whole job). Nodes
+      without weights use the partition's.</li>
+  <li>Recomputed at every start: a requeued run is billed by its own nodes.</li>
+  <li>The limit check after node selection (<code>safe</code>, <code>MaxTRESPerJob=billing</code>)
+      uses, per TRES, the highest weight among the selected nodes, never less than the bill.</li>
+  <li>A bad name in a node's <code>TRESWeights</code> is logged and ignored (that node bills at
+      the partition's weights); the controller keeps running.</li>
+</ul>
+
+<h5>Where the weights are set</h5>
+<p><strong>Cluster Detail &gt; Config &gt; Node types</strong> (superusers edit; staff with the
+cluster in their Cluster Scope read it). One row per type: a node feature and its weights
+(<code>CPU=</code> and <code>Mem=</code> required, every name in the cluster's
+<code>AccountingStorageTRES</code>). A node belongs to a type when exactly one of its features is a
+listed type. <strong>Mixed-type jobs:</strong> a cluster default ("Allow, bill by group" or
+"Same type only") with a per-partition override; "Same type only" makes the submit plugin add
+the matching OR of the partition's types (<code>--constraint=[a|b]</code>) to a job that names
+no constraint. Saving asks for confirmation and is logged.</p>
+
+<h5>Weights calculator</h5>
+<p>Below the types table (superusers): pick a node feature, registered or not yet, and the
+calculator fills in the hardware of its nodes and the catalog price in effect ($ or SU). It applies
+the method of the billing calculations spreadsheet, which produced the current partition
+weights (all of them reproduce to the last digit):</p>
+<ol>
+  <li>the node: Slurm CPUs (threads), memory (the <code>free -m</code> total of one node; RealMemory
+      is filled in, a few hundred MB away), GPUs;</li>
+  <li>Weka and the system keep 8 cores (8 &times; ThreadsPerCore CPUs) and that many CPUs' share of the
+      memory, rounded up to a whole GiB;</li>
+  <li>what is left is split into one-GPU chunks (one-CPU chunks on CPU-only nodes): CPUs per GPU,
+      which is the partition's <code>DefCpuPerGPU</code> (h200: (128 &minus; 8) &divide; 4 = 30), and
+      memory per GPU;</li>
+  <li>one chunk of CPUs, of memory, or one GPU each bill the price: <code>GRES/gpu</code> = the GPU-hour
+      price in SU, <code>CPU</code> = price &divide; CPUs per GPU, <code>Mem</code> = price &divide; GiB per
+      GPU (CPU-only: CPU = the core-hour price, Mem = CPU &divide; GiB per CPU).</li>
+</ol>
+<p>It shows the steps, the value for a <code>NodeName</code> line (<code>TRESWeights</code>) and for a
+<code>PartitionName</code> line (<code>TRESBillingWeights</code>), and what <code>scontrol show
+partition</code> would report for a partition of that hardware (<code>TRES=</code>, with
+<code>billing=</code> as capacity). It warns when the chunk's CPUs per GPU differ from the partition's
+<code>DefCpuPerGPU</code>. <em>Use these weights</em> fills the type's row (or a new row); nothing is
+stored until Save.</p>
+
+<h5>What a Save writes</h5>
+<ul>
+  <li>A cluster whose <code>slurm.conf</code> ColdFront generates (<code>manage_config</code> on):
+      the generated file carries <code>Feature=</code> and <code>TRESWeights=</code> per node, then
+      one <code>scontrol reconfigure</code>.</li>
+  <li>A cluster whose <code>slurm.conf</code> is managed by hand (<code>manage_config</code> off):
+      ColdFront never writes it. It writes <code>slurm.conf.my_cluster</code> next to it, the live file
+      with the weights set on the NodeName lines of typed nodes, and shows the diff on the page;
+      the operator applies it (runbook in the admin guide, "Billing weights per node type").
+      Each type shows <em>applied</em> or <em>proposed, not applied</em>.</li>
+  <li>Both: <code>qos_config.lua</code> gets the "Same type only" partitions.</li>
+</ul>
+
+<h5>Weights written in slurm.conf by hand</h5>
+<p>On a cluster whose <code>slurm.conf</code> ColdFront does not manage, the topology import (every
+10 minutes, or <code>import_slurm_cluster --cluster &lt;name&gt; --update</code> after
+<code>scontrol reconfigure</code>) reads the node weights back from the live file, as it does for
+the partition weights:</p>
+<ul>
+  <li>a type whose weights changed in the file (the proposal was applied, or the file was edited by
+      hand) takes the file's value;</li>
+  <li>a proposal saved on the card and not applied yet is kept: the import only overwrites a type
+      when the file changed since the last import or save;</li>
+  <li>a type the file implies is created: on a weighted <code>NodeName</code> line, the one feature
+      whose every node carries those weights (with <code>Feature=a100,a100_sxm</code>,
+      <code>a100</code> also sits on nodes with other weights, so the type is
+      <code>a100_sxm</code>);</li>
+  <li>a line where no feature, or more than one, qualifies is only reported (in the import output
+      and on the card): register that type on the card.</li>
+</ul>
+<p><code>--update --check</code> shows what the import would change.</p>
+
+<h5>Estimates</h5>
+<p>cli_filter, the submit cost gate, the Submit Job page and the Observatory cards read the
+weights of the LIVE <code>slurm.conf</code> (<code>rates.lua</code> <code>__node_weights</code>),
+never the proposal: until it is applied Slurm bills the old way. On a partition with several types
+the estimate uses, per TRES, the highest weight of the types the job may run on (those its
+<code>--constraint</code> names, else all): exact on one type, the most the job can cost
+otherwise, and the estimate says so. The Observatory shows the range ("5.50 to 55.50 SU per
+core-hour by node type").</p>
+</div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
                   <div class="card-header" id="h6">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1013,78 +1120,6 @@ root
                 
 
                 <div class="card">
-                  <div class="card-header" id="h34">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c34"
-                              aria-expanded="false">Per-allocation QoS / DefaultQoS Override</button>
-                    </h5>
-                  </div>
-                  <div id="c34" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body">
-<p>Two attributes on every allocation &mdash; <strong>QoS</strong>
-(the allowed QOS list) and <strong>DefaultQoS</strong> (the single default)
-&mdash; let you pin exactly which Slurm QOS an account may use: to keep a
-group off partitions they shouldn't reach, to grant an elevated GPU tier
-(<code>orga2</code>&nbsp;/&nbsp;<code>orga4</code>), to attach a course account to
-<code>class</code>, or to bind a condo account to its <code>condo_*</code> QOS.
-They live in the <em>Allocation Attributes</em> table on the Allocation Detail
-page and are edited inline by staff as a <strong>select of that cluster's QOS
-names</strong> (blank = &ldquo;&mdash; cluster default &mdash;&rdquo;); PIs see
-them read-only.</p>
-<p><strong>Why this exists:</strong> ColdFront is the source of truth and the
-<code>sync_slurm</code> task re-asserts each account's QOS every 15 minutes, so a
-manual <code>sacctmgr modify ... set defaultqos=</code> is reverted on the next
-pass. Filling these attributes makes the sync <em>enforce</em> your restriction
-instead of reverting it.</p>
-<table class="table table-sm table-bordered">
-  <thead><tr><th>QoS</th><th>DefaultQoS</th><th>Result on the account</th></tr></thead>
-  <tbody>
-    <tr><td><code>orga,scavenger</code></td><td><code>scavenger</code></td>
-        <td>QOS list = orga,scavenger; DefaultQOS = scavenger</td></tr>
-    <tr><td><code>orga,scavenger</code></td><td><em>(blank)</em></td>
-        <td>Default = first of the list (orga)</td></tr>
-    <tr><td><code>orga2</code></td><td><code>orga2</code></td>
-        <td>Elevated tier: the account leaves <code>orga</code> entirely (pins never stack limits across QOS)</td></tr>
-    <tr><td><em>(blank)</em></td><td><code>scavenger</code></td>
-        <td>List locked to [scavenger]</td></tr>
-    <tr><td><em>(both blank)</em></td><td><em>(both blank)</em></td>
-        <td>No override &mdash; the computed cluster default. On a role-driven cluster (cluster-x) that is
-        the account class: <code>scavenger</code> for a default allocation, <code>orga</code>/<code>orgb</code>
-        for a paid one, <code>condo</code> for a credit holder. On a cluster whose QOS rows all have a blank
-        role it is the legacy free/paid list.</td></tr>
-  </tbody>
-</table>
-<p><strong>Rules:</strong> a QOS name must exist on the allocation's cluster.
-The editor is a select of that cluster's <code>SlurmQOS</code> names and the server
-re-validates on save, rejecting any name the cluster does not define (free text is
-offered only as a fallback when no rows resolve; multi-QOS lists are entered through
-Django Admin). DefaultQoS should be one of the QoS values; if it isn't, the sync
-appends it automatically (Slurm requires <code>DefaultQOS &isin; QOS</code>). Saving
-either attribute immediately queues a per-allocation sync &mdash; no manual step. To
-lift the restriction, blank both fields and the account returns to the computed
-cluster default.</p>
-<div class="alert alert-warning">
-  <strong>Retiring a QOS? Migrate the pins first.</strong> A pin is absolute: the sync
-  forces exactly that list onto the account and strips everything else, so deleting or
-  renaming a QOS that is still pinned somewhere leaves those accounts with an
-  <code>InvalidQOS</code> association and every submit rejected. Sweep the
-  <code>QoS</code>/<code>DefaultQoS</code> attributes (and any pending jobs) BEFORE you
-  touch the associations.
-</div>
-<p>A <code>credit_holder</code> allocation with NO pin is the one case that hits the
-role branch's failsafe &mdash; no <code>condo</code> row matches its organization, so
-the sync leaves the account's QOS untouched and logs a WARNING instead of guessing.
-Condo accounts are expected to be pinned.</p>
-<p>Verify on the controller (no <code>-M</code> flag):
-<code>sacctmgr show assoc where account=&lt;acct&gt;
-format=Account,User,QOS,DefaultQOS -P</code>.</p>
-</div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h7">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1203,6 +1238,78 @@ PartitionName=b200 Nodes=gpu-02 State=UP AllowQos=orgb          AllowAccounts=Or
           </div>
 <p><strong>PI GPU cap (MaxTRESPerPI).</strong> <code>MaxTRESPerAccount</code> counts one account, so a PI with three accounts can hold three times its value. Slurm has no MaxTRESPerPI: with <em>PI GPU cap</em> ticked on the cluster (Admin &gt; Slurm Clusters &gt; Slurm Account Defaults, off by default), the sync writes <code>GrpTRES=gres/gpu=N</code> on each PI&#39;s <code>pi-&lt;user&gt;</code> node, which counts every account and user of the PI together. N = the default of the PI&#39;s affiliation: the GPU MaxTRESPerAccount of its paid QOS (<code>orga</code> 16), whatever QOS the PI&#39;s accounts use, so a PI with only the free default account or only a billing account is capped too; an account pinned to a higher tier raises it (<code>orga2</code> 32). An affiliation whose paid QOS sets no GPU count (<code>orgb</code>) has no default. Or the staff override typed in the <strong>MaxTRESPerPI (PI-wide)</strong> row of the Allocation Attributes table (any allocation of the PI; blank = the default, <code>-1</code> = no PI cap). A PI with a condo account is never capped (the cap would also count the purchased GPUs; the condo account keeps its own GrpTRES). MaxTRESPerUser stays: it stops a member of two PIs from adding up both caps. While the switch is on, ColdFront owns <code>gres/gpu</code> on every <code>pi-*</code> node (a value left there by hand is cleared when no cap applies); run <code>coldfront sync_slurm --dry-run</code> before ticking it and read every <code>would set GrpTRES=gres/gpu=</code> line. Running jobs are never stopped; a held job shows <code>AssocGrpGRES</code>. Check with <code>sacctmgr show assoc where account=pi-&lt;user&gt; user= format=Account,GrpTRES</code>.</p>
 <p><strong>Per-member GPU limit (GPUs at once).</strong> On a paid or condo allocation the PI, a project Manager or staff can type, in the <strong>GPUs at once</strong> column of the Users in Allocation table (Allocation Detail), how many GPUs one member may have in use at the same time on that account. The sync writes it as <code>GrpTRES=gres/gpu=N</code> on the member&#39;s own association. Blank = the allocation default (&quot;GrpTRES (per user)&quot; on a condo allocation, otherwise no limit of the member&#39;s own); clearing a number puts the member back on the default and removes the value ColdFront wrote. The page refuses a number above the parent limit: the GPUs purchased for a condo account, otherwise the PI GPU cap; if that limit is lowered later the sync writes the lower value. Only members who have, or had, a value in the column are written: a GrpTRES set by hand on another member is left alone. Check with <code>stree -r pi-&lt;user&gt; --limits --full</code>; preview with <code>coldfront sync_slurm --pi &lt;user&gt; --dry-run</code>. Rows: Admin &gt; Member GPU limits.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h34">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c34"
+                              aria-expanded="false">Per-allocation QoS / DefaultQoS Override</button>
+                    </h5>
+                  </div>
+                  <div id="c34" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body">
+<p>Two attributes on every allocation &mdash; <strong>QoS</strong>
+(the allowed QOS list) and <strong>DefaultQoS</strong> (the single default)
+&mdash; let you pin exactly which Slurm QOS an account may use: to keep a
+group off partitions they shouldn't reach, to grant an elevated GPU tier
+(<code>orga2</code>&nbsp;/&nbsp;<code>orga4</code>), to attach a course account to
+<code>class</code>, or to bind a condo account to its <code>condo_*</code> QOS.
+They live in the <em>Allocation Attributes</em> table on the Allocation Detail
+page and are edited inline by staff as a <strong>select of that cluster's QOS
+names</strong> (blank = &ldquo;&mdash; cluster default &mdash;&rdquo;); PIs see
+them read-only.</p>
+<p><strong>Why this exists:</strong> ColdFront is the source of truth and the
+<code>sync_slurm</code> task re-asserts each account's QOS every 15 minutes, so a
+manual <code>sacctmgr modify ... set defaultqos=</code> is reverted on the next
+pass. Filling these attributes makes the sync <em>enforce</em> your restriction
+instead of reverting it.</p>
+<table class="table table-sm table-bordered">
+  <thead><tr><th>QoS</th><th>DefaultQoS</th><th>Result on the account</th></tr></thead>
+  <tbody>
+    <tr><td><code>orga,scavenger</code></td><td><code>scavenger</code></td>
+        <td>QOS list = orga,scavenger; DefaultQOS = scavenger</td></tr>
+    <tr><td><code>orga,scavenger</code></td><td><em>(blank)</em></td>
+        <td>Default = first of the list (orga)</td></tr>
+    <tr><td><code>orga2</code></td><td><code>orga2</code></td>
+        <td>Elevated tier: the account leaves <code>orga</code> entirely (pins never stack limits across QOS)</td></tr>
+    <tr><td><em>(blank)</em></td><td><code>scavenger</code></td>
+        <td>List locked to [scavenger]</td></tr>
+    <tr><td><em>(both blank)</em></td><td><em>(both blank)</em></td>
+        <td>No override &mdash; the computed cluster default. On a role-driven cluster (cluster-x) that is
+        the account class: <code>scavenger</code> for a default allocation, <code>orga</code>/<code>orgb</code>
+        for a paid one, <code>condo</code> for a credit holder. On a cluster whose QOS rows all have a blank
+        role it is the legacy free/paid list.</td></tr>
+  </tbody>
+</table>
+<p><strong>Rules:</strong> a QOS name must exist on the allocation's cluster.
+The editor is a select of that cluster's <code>SlurmQOS</code> names and the server
+re-validates on save, rejecting any name the cluster does not define (free text is
+offered only as a fallback when no rows resolve; multi-QOS lists are entered through
+Django Admin). DefaultQoS should be one of the QoS values; if it isn't, the sync
+appends it automatically (Slurm requires <code>DefaultQOS &isin; QOS</code>). Saving
+either attribute immediately queues a per-allocation sync &mdash; no manual step. To
+lift the restriction, blank both fields and the account returns to the computed
+cluster default.</p>
+<div class="alert alert-warning">
+  <strong>Retiring a QOS? Migrate the pins first.</strong> A pin is absolute: the sync
+  forces exactly that list onto the account and strips everything else, so deleting or
+  renaming a QOS that is still pinned somewhere leaves those accounts with an
+  <code>InvalidQOS</code> association and every submit rejected. Sweep the
+  <code>QoS</code>/<code>DefaultQoS</code> attributes (and any pending jobs) BEFORE you
+  touch the associations.
+</div>
+<p>A <code>credit_holder</code> allocation with NO pin is the one case that hits the
+role branch's failsafe &mdash; no <code>condo</code> row matches its organization, so
+the sync leaves the account's QOS untouched and logs a WARNING instead of guessing.
+Condo accounts are expected to be pinned.</p>
+<p>Verify on the controller (no <code>-M</code> flag):
+<code>sacctmgr show assoc where account=&lt;acct&gt;
+format=Account,User,QOS,DefaultQOS -P</code>.</p>
+</div>
                   </div>
                 </div>
                 
@@ -1798,6 +1905,51 @@ docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0<
                 
 
                 <div class="card">
+                  <div class="card-header" id="h38">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c38"
+                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
+                    </h5>
+                  </div>
+                  <div id="c38" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
+<h6>From inside the ColdFront container</h6>
+          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
+docker exec coldfront coldfront sync_slurm          # Full Slurm sync
+docker exec coldfront coldfront sync_ldap           # Full LDAP sync
+docker exec coldfront coldfront collect_sacct       # Import job data from sacct
+docker exec slurmctld sinfo -N                      # Node status
+docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
+docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
+docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
+<h6>Slurm Command</h6>
+          <pre class="bg-light p-3 rounded">
+# Set a cap:
+sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
+
+# Remove a cap (unlimited):
+sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
+The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
+            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
+            the limit does <em>not</em> reset usage.
+<h5>How it propagates</h5>
+<pre class="small">PI toggles Pause on the IO
+  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
+      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
+            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
+      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
+            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
+            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
+<p>The 15-minute full sync recomputes the same map for every account.
+<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
+before anything is written.</p>
+<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
                   <div class="card-header" id="h14">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1943,51 +2095,6 @@ docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0<
           <div class="alert alert-info mt-3">
             <strong>Note:</strong> Old tool names (<code>slurmtree</code>, <code>slurmqos</code>, <code>slurmassoc</code>) still work as symlinks to the new short names.
           </div></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h38">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c38"
-                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
-                    </h5>
-                  </div>
-                  <div id="c38" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
-<h6>From inside the ColdFront container</h6>
-          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
-docker exec coldfront coldfront sync_slurm          # Full Slurm sync
-docker exec coldfront coldfront sync_ldap           # Full LDAP sync
-docker exec coldfront coldfront collect_sacct       # Import job data from sacct
-docker exec slurmctld sinfo -N                      # Node status
-docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
-docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
-docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
-<h6>Slurm Command</h6>
-          <pre class="bg-light p-3 rounded">
-# Set a cap:
-sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
-
-# Remove a cap (unlimited):
-sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
-The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
-            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
-            the limit does <em>not</em> reset usage.
-<h5>How it propagates</h5>
-<pre class="small">PI toggles Pause on the IO
-  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
-      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
-            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
-      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
-            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
-            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
-<p>The 15-minute full sync recomputes the same map for every account.
-<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
-before anything is written.</p>
-<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 
@@ -3374,33 +3481,6 @@ so the messages name which one applies.</p>
                 
 
                 <div class="card">
-                  <div class="card-header" id="h42">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c42"
-                              aria-expanded="false">Requesting class resources</button>
-                    </h5>
-                  </div>
-                  <div id="c42" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>PIs can request temporary accounts for a class from <strong>Projects &rarr; My
-Classes &rarr; Class Request</strong>. Fill in the course, its dates, school and
-department, and paste the roster, one student or TA per line:</p>
-<pre>Full Name,campus ID-ID,external e-mail</pre>
-<p>Use each student's <strong>external</strong> e-mail (not @example.edu, @alt.example.edu or
-@med.example.edu): the password-reset link for the course account goes there. If your school or
-department is not listed, choose <em>Other</em> and type it; staff adds it while reviewing
-your request.</p>
-<p>Once staff approves, every student gets an account named
-<code>&lt;course code&gt;-ext-&lt;campus-id&gt;</code> and an e-mail to set its password. Students sign in with that username, the password and a TOTP code from an authenticator app (not with campus ID). From the
-class page you (and the TAs you add as managers) can resend that link to selected students
-and request more students, which staff approves the same way.</p>
-<p><strong>All course accounts and their files are deleted at the end of the course.</strong>
-Ask students to copy anything they need before the end date.</p></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h41">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -3464,6 +3544,33 @@ course codes <code>ext</code> and <code>orgb</code> are refused, because they ar
 prefixes of permanent accounts; the class Slurm account goes at the next full sync. To
 remove only the accounts, use <strong>Import Users &rarr; Delete Course Accounts</strong>
 with the course code.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h42">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c42"
+                              aria-expanded="false">Requesting class resources</button>
+                    </h5>
+                  </div>
+                  <div id="c42" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>PIs can request temporary accounts for a class from <strong>Projects &rarr; My
+Classes &rarr; Class Request</strong>. Fill in the course, its dates, school and
+department, and paste the roster, one student or TA per line:</p>
+<pre>Full Name,campus ID-ID,external e-mail</pre>
+<p>Use each student's <strong>external</strong> e-mail (not @example.edu, @alt.example.edu or
+@med.example.edu): the password-reset link for the course account goes there. If your school or
+department is not listed, choose <em>Other</em> and type it; staff adds it while reviewing
+your request.</p>
+<p>Once staff approves, every student gets an account named
+<code>&lt;course code&gt;-ext-&lt;campus-id&gt;</code> and an e-mail to set its password. Students sign in with that username, the password and a TOTP code from an authenticator app (not with campus ID). From the
+class page you (and the TAs you add as managers) can resend that link to selected students
+and request more students, which staff approves the same way.</p>
+<p><strong>All course accounts and their files are deleted at the end of the course.</strong>
+Ask students to copy anything they need before the end date.</p></div>
                   </div>
                 </div>
                 
@@ -3681,6 +3788,10 @@ is active and lists only the clusters the viewer may see.</p>
       still counts: the job record does not say why a job waited.</li>
   <li>These cards used to end the Billing Report by PI, where they ignored the PI and IO filter.
       They are shown to whoever may open the Observatory.</li>
+  <li><strong>Save as PDF</strong> (page header) prints the page as a report: the header of the
+      invoice PDF (logo and organization from Invoice Settings), the cluster, the time of the
+      reading, the Finished jobs dates and who printed it; every list open, no menus or forms, and
+      Finished jobs on its own page. Press <em>Show</em> first to include it.</li>
 </ul>
 
 <p>PIs and their members see their own accounts in the card at the top of <strong>Jobs &gt;
