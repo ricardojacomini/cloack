@@ -60,7 +60,7 @@ body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
         <aside class="site-sidebar">
           <div class="sidebar-brand">CLOACK Stack</div>
           <div class="sidebar-links">
-            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html" class="active">Staff</a><a href="superuser.html">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html">QoS and GPU limits</a>
+            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html" class="active">Staff</a><a href="superuser.html">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html">QoS and GPU limits</a><a href="reservations.html">Reservations</a>
           </div>
         </aside>
         
@@ -469,9 +469,19 @@ e-mail from the shared mailbox. Decide in ColdFront; the ticket follows.</p>
 <td>you activate or deny it; "Request changes" only adds a comment</td>
 </tr>
 <tr>
-<td><code>[Storage/&lt;org&gt;]</code> / <code>[IO/&lt;org&gt;]</code></td>
-<td>Project Storage request / IO Number change</td>
-<td>Storage Review decision / billing review cleared</td>
+<td><code>[Storage/&lt;org&gt;]</code> (the curation ticket)</td>
+<td>a PI requests Project Storage</td>
+<td>agree on the size with the PI there; <strong>Send to CloudRequests Team</strong> posts the approved values (it stays open), <strong>Mark provisioned and notify PI</strong> posts "ready" and closes it; <strong>Approve</strong> (no CloudRequests ticket, for a filesystem that already has the sizes) posts "ready" and closes it at once; Deny resolves it</td>
+</tr>
+<tr>
+<td><code>[Storage/&lt;org&gt;] Bucket creation / Bucket update for my_cluster-&lt;pi&gt;</code></td>
+<td>you press <strong>Send to CloudRequests Team</strong> on Storage Review</td>
+<td>addressed to the CloudRequests team (the queue's New Ticket CC Address), owned by you; closed by <strong>Mark provisioned</strong> ("PI notified"), or with a "Stop" note on Deny / archive</td>
+</tr>
+<tr>
+<td><code>[IO/&lt;org&gt;]</code></td>
+<td>an IO Number changes on Update Project</td>
+<td>billing review cleared</td>
 </tr>
 <tr>
 <td><code>Billing paused on IO Number ...</code></td>
@@ -493,6 +503,44 @@ e-mail from the shared mailbox. Decide in ColdFront; the ticket follows.</p>
 <p>Audit: ColdFront Admin → <em>Helpdesk ticket links</em>. A ticket of this kind whose
 submitter is the shared mailbox means the API path failed and ColdFront fell
 back to e-mail.</p>
+<p><strong>Which queue.</strong> Each kind has its own queue, so each can have its own copies
+(Helpdesk Django Admin → Queues → <em>Updated Ticket CC Address</em>):</p>
+<table>
+<thead>
+<tr>
+<th>Queue</th>
+<th>Tickets</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>APPROVAL - OrgA - Allocation</code> / <code>APPROVAL - ORGB - Allocation</code></td>
+<td>allocation request, change, renewal, deletion request</td>
+</tr>
+<tr>
+<td><code>APPROVAL - OrgA - Project</code> / <code>- ORGB - Project</code></td>
+<td>New Project Request (with the IO validation of a new project)</td>
+</tr>
+<tr>
+<td><code>APPROVAL - OrgA - Storage</code> / <code>- ORGB - Storage</code></td>
+<td>Project Storage requests (the curation ticket)</td>
+</tr>
+<tr>
+<td><code>APPROVAL - OrgA - IO</code> / <code>- ORGB - IO</code></td>
+<td>IO Number change of an existing project</td>
+</tr>
+<tr>
+<td><code>APPROVAL - OrgA</code> / <code>APPROVAL - ORGB</code></td>
+<td>Upgrade Account, class requests, and every approval ticket opened before the split</td>
+</tr>
+<tr>
+<td><code>WEKAFS - OrgA</code> / <code>WEKAFS - ORGB</code></td>
+<td>the CloudRequests team's provisioning tickets; the team's address is this queue's <em>New Ticket CC Address</em></td>
+</tr>
+</tbody>
+</table>
+<p>Saved queries or dashboard filters on <code>APPROVAL - OrgA</code> must add the kind
+queues to keep showing new tickets.</p>
 <h3>Mail intake rules</h3>
 <ul>
 <li>A message with no parseable <code>From:</code> is rejected at intake (logged,

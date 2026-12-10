@@ -562,14 +562,18 @@ class. Course accounts are removed at the end of the course.</p>
 TOTAL capacity and it INCLUDES the <strong>Cache</strong> (the flash/SSD share — "10T hot +
 20T cold" in the old vocabulary = cache 10 / total 30). PIs request it from the
 <strong>Project Storage card on Project Detail</strong> (the Create/Update Project forms no
-longer carry storage): the request is pending until staff approves or denies it
-in the <strong>Storage Review</strong> queue. The request form opens with a cache sizing
+longer carry storage): the request is pending in the <strong>Storage Review</strong> queue
+while staff agrees on the size with the PI on its helpdesk ticket (the curation
+ticket), then staff sends the agreed values to the CloudRequests team (<strong>Send to
+WekaFS</strong>, a ticket in <code>WEKAFS - &lt;org&gt;</code> addressed to that queue's New Ticket CC
+Address) and, once the bucket exists, marks it provisioned, which tells the PI
+and closes both tickets. The request form opens with a cache sizing
 notice: the Cache can grow quickly, but shrinking it means copying every file
 out to long-term storage first (days or weeks, billed at the larger Cache until
-done), so PIs start with their weekly working set. Approval applies the values to the project,
+done), so PIs start with their weekly working set. Mark provisioned applies the values to the project,
 recalculates AllocationBilling, and best-effort provisions WekaFS (no-op while
-the cluster kill-switch is off — the CLUSTER-X ticket opened at submit covers
-manual provisioning). Provisioning creates <strong>one WekaFS filesystem per PI</strong>
+the cluster kill-switch is off — the CloudRequests team's ticket covers manual
+provisioning). Provisioning creates <strong>one WekaFS filesystem per PI</strong>
 with replace semantics (decimal TB): the Project Storage sum becomes the Weka
 <code>total_capacity</code>, the Cache sum its <code>ssd_capacity</code> — Weka requires
 <code>ssd_capacity &lt;= total_capacity</code>, so validation enforces Cache &lt;= Project
@@ -607,7 +611,7 @@ names are kept: <code>storage_tb</code> = Cache, <code>backup_tb</code> = Projec
 <td style="text-align: center;">--</td>
 <td style="text-align: center;">--</td>
 <td style="text-align: center;">Yes</td>
-<td><code>/staff/storage-review/</code> — superuser or staff with elevate_to_superuser; "PI Cache after approve" cap column; deny with reason</td>
+<td><code>/staff/storage-review/</code> — superuser or staff with elevate_to_superuser; Send to CloudRequests Team (adjusted values) then Mark provisioned, or Approve without the CloudRequests team when Weka already has the sizes; "PI Cache after approve" cap column; deny with reason</td>
 </tr>
 <tr>
 <td>Per-PI Cache cap override</td>

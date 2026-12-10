@@ -60,7 +60,7 @@ body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
         <aside class="site-sidebar">
           <div class="sidebar-brand">CLOACK Stack</div>
           <div class="sidebar-links">
-            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html">Staff</a><a href="superuser.html" class="active">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html">QoS and GPU limits</a>
+            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html">Staff</a><a href="superuser.html" class="active">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html">QoS and GPU limits</a><a href="reservations.html">Reservations</a>
           </div>
         </aside>
         
@@ -118,8 +118,11 @@ association is created only for users who accepted the current ToS.</p>
     | Deny (archived with the reason; the PI may Reopen &amp; resubmit)
   → Delete: superusers only, for projects that were never activated
 Admin Tools → Storage Review    (/staff/storage-review/)
-  → Approve | Approve (override cap) | Deny; &quot;Edit Provisioned&quot; on the project card
-    sets the provisioned values directly
+  → Pending: agree on the size with the PI on the curation ticket, adjust
+    Project Storage / Cache, Send to CloudRequests Team (tick Override cap when over the cap) | Deny
+    | Approve (no CloudRequests ticket: Weka already has the sizes; checked like Mark provisioned)
+  → Waiting for ECS: Mark provisioned and notify PI (once the bucket exists) | Deny
+  &quot;Edit Provisioned&quot; on the project card sets the provisioned values directly (no ticket)
 Admin Tools → Class Requests    (/staff/class-review/)
   → resolve the department (&quot;Other&quot; needs Create or Map), fix the course code if needed,
     Approve (creates project, allocation and the &lt;code&gt;-ext-&lt;campus-id&gt; accounts) | Request changes | Deny

@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CLOACK — Reservations for one lab (admins)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.2/dist/css/bootstrap.min.css">
+  <style>
+body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
+       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+.site-shell { display: flex; min-height: 100vh; }
+.site-sidebar { width: 260px; background: linear-gradient(180deg, #0c111b 0%, #141a25 100%);
+               border-right: 1px solid #1f2b42; padding: 24px 0; display: flex; flex-direction: column; }
+.sidebar-brand { font-weight: 700; font-size: 1.1rem; color: #e0efff; text-align: center;
+                 margin-bottom: 24px; letter-spacing: 2px; }
+.sidebar-links { display: flex; flex-direction: column; gap: 4px; padding: 0 16px; }
+.sidebar-links a { color: #b3c7dd; text-decoration: none; padding: 10px 14px;
+                  border-radius: 6px; font-size: 0.95rem; display: block; transition: all 0.15s; }
+.sidebar-links a:hover { background: rgba(74, 158, 255, 0.14); color: #fff; }
+.sidebar-links a.active { background: rgba(74, 158, 255, 0.22); color: #fff; border-left: 4px solid #4a9eff; padding-left: 10px; }
+.page-content { flex: 1; max-width: 1200px; margin: 0 auto; padding: 36px 32px; }
+/* Markdown styling */
+.md-content h1 { color: #4a9eff; border-bottom: 1px solid #2d4a6f; padding-bottom: 8px; }
+.md-content h2 { color: #4a9eff; margin-top: 28px; border-bottom: 1px solid #1a2d4a; padding-bottom: 6px; }
+.md-content h3 { color: #00cec9; margin-top: 22px; }
+.md-content h4 { color: #8a9bb0; }
+.md-content a { color: #4a9eff; }
+.md-content code { color: #00cec9; background: #1a2d4a; padding: 2px 6px; border-radius: 3px; font-size: 0.9em; }
+.md-content pre { background: #0f1a2e; border: 1px solid #2d4a6f; border-radius: 6px;
+                  padding: 14px; overflow-x: auto; }
+.md-content pre code { background: none; padding: 0; }
+.md-content table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+.md-content th { background: #1a2d4a; color: #c8d6e5; border: 1px solid #2d4a6f; padding: 8px 12px; text-align: left; }
+.md-content td { border: 1px solid #1a2d4a; padding: 8px 12px; }
+.md-content blockquote { border-left: 3px solid #4a9eff; padding-left: 14px; color: #8a9bb0; margin: 12px 0; }
+.md-content ul, .md-content ol { padding-left: 22px; }
+.md-content li { margin-bottom: 4px; }
+.md-content hr { border: none; border-top: 1px solid #2d4a6f; margin: 20px 0; }
+/* index landing */
+.index-page { text-align: center; padding: 34px 12px 44px; }
+.index-hero { max-width: 768px; margin: 0 auto; }
+.index-hero svg { width: 100%; height: auto; border-radius: 14px; display: block;
+                  box-shadow: 0 10px 40px rgba(0,0,0,0.45); }
+.index-tagline { color: #8fb8ff; font-size: 1.15rem; margin: 28px auto 0; letter-spacing: 0.5px; }
+.index-blurb { color: #8a9bb0; font-size: 1rem; max-width: 800px; margin: 14px auto 0;
+               text-align: center; line-height: 1.7; }
+.index-cards { margin: 34px auto 0; display: flex; gap: 14px; justify-content: center;
+               flex-wrap: wrap; max-width: 1080px; }
+.index-card { flex: 0 1 192px; background: #111c30; border: 1px solid #2d4a6f; border-radius: 10px;
+              padding: 18px 20px; text-decoration: none; font-size: 1rem; display: block;
+              transition: all 0.15s; }
+.index-card:hover { transform: translateY(-2px); border-color: #4a9eff; background: #152441;
+                    text-decoration: none; }
+.index-card small { color: #5a6d7f; display: block; margin-top: 4px; }
+</style>
+</head>
+  <body>
+    <div class="site-shell">
+      
+        <aside class="site-sidebar">
+          <div class="sidebar-brand">CLOACK Stack</div>
+          <div class="sidebar-links">
+            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html">Staff</a><a href="superuser.html">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html">QoS and GPU limits</a><a href="reservations.html" class="active">Reservations</a>
+          </div>
+        </aside>
+        
+      <main class="page-content">
+        <div class="md-content"><h1>Reservations for one lab: for ColdFront admins</h1>
+<h2>Who you are + scope</h2>
+<p>You set nodes aside for one lab for a period (a Slurm reservation) and give
+the lab a QOS that only works inside it. You are a <strong>ColdFront superuser</strong>
+and a <strong>Slurm administrator</strong>: the reservation and the QOS are created with
+<code>scontrol</code> / <code>sacctmgr</code>, the QOS name is registered in Django Admin, and the
+QOS is put on the lab's account from Allocation Detail.</p>
+<p>ColdFront creates no reservation and manages none of the QOS settings used
+here (UsageFactor, Flags, GrpTRES). Its only job is the account side: it
+writes the account's QOS list on every sync. That is also why the QOS cannot
+be added to the account by hand: <code>sacctmgr modify account &lt;account&gt; set
+qos+=&lt;qos&gt;</code> is undone by the next sync (at most 15 minutes), which rewrites
+the account's list and every member's list to the one ColdFront computes.</p>
+<h2>How the pieces fit</h2>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Where it lives</th>
+<th>Who writes it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Reservation (nodes, period, who may enter, which QOS)</td>
+<td>slurmctld</td>
+<td>you, <code>scontrol create reservation</code></td>
+</tr>
+<tr>
+<td>QOS <code>&lt;pi&gt;-res</code> (UsageFactor, Flags, GrpTRES)</td>
+<td>slurmdbd</td>
+<td>you, <code>sacctmgr add qos</code></td>
+</tr>
+<tr>
+<td>Slurm QOS row with the same name</td>
+<td>ColdFront DB</td>
+<td>you, Django Admin; only makes the name selectable</td>
+</tr>
+<tr>
+<td><code>QoS</code> / <code>DefaultQoS</code> on the allocation</td>
+<td>ColdFront DB</td>
+<td>you, Allocation Detail; the sync turns it into the account's QOS list</td>
+</tr>
+</tbody>
+</table>
+<p>A job enters the reservation only when it names all of it:
+<code>-A &lt;account&gt; --qos=&lt;pi&gt;-res --reservation=&lt;reservation&gt;</code> on the reserved
+partition. With both <code>Accounts=</code> and <code>Users=</code> on the reservation, the job must
+match both (scontrol manual), so <code>Users=&lt;pi&gt;</code> keeps the other members of the
+account out.</p>
+<h2>Free account or paid account: decide first</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Free account (the PI's default project, account <code>&lt;pi&gt;</code>)</th>
+<th>Paid account (<code>&lt;pi&gt;_&lt;abbr&gt;</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The account's usual QOS</td>
+<td><code>scavenger</code> (the default class)</td>
+<td>its class QOS (<code>orga</code>, a pinned tier such as <code>orga2</code>, a condo QOS)</td>
+</tr>
+<tr>
+<td>Pin on the allocation</td>
+<td><code>QoS</code> = <code>&lt;pi&gt;-res</code>, <code>DefaultQoS</code> = <code>scavenger</code></td>
+<td><code>QoS</code> = <code>&lt;pi&gt;-res</code>, <code>DefaultQoS</code> = the account's current default; when the account usually holds more than one QOS, write the whole list in Django Admin (step 4)</td>
+</tr>
+<tr>
+<td><code>UsageFactor=0</code></td>
+<td>jobs do not use the SU budget</td>
+<td>jobs use neither the SU budget nor the spend cap in Slurm, <strong>but the invoice still charges them</strong>: Compute Billing bills every job's SU and never looks at the QOS</td>
+</tr>
+<tr>
+<td>Cost prompt at submit</td>
+<td>none (no-charge account)</td>
+<td>as for any paid job: none while the "No charge" box is on, the estimate and y/N once billing is live</td>
+</tr>
+</tbody>
+</table>
+<p>For a paid account choose:</p>
+<ul>
+<li><strong>The lab pays for the reserved node:</strong> create the QOS <strong>without</strong>
+  <code>UsageFactor=0</code>, so the jobs also count against the spend cap like any
+  other job of the account.</li>
+<li><strong>The reservation is free:</strong> use the PI's default (free) account instead.
+  There is no per-QOS exemption on the invoice.</li>
+</ul>
+<p>Limits that still apply inside the reservation, whatever the account:</p>
+<ul>
+<li>the PI GPU cap on <code>pi-&lt;pi&gt;</code> (Allocation Detail, row <strong>MaxTRESPerPI</strong>): it
+  counts every GPU job of the PI's accounts, reservation jobs included. A
+  condo PI has none. If the reservation holds more GPUs than the cap, raise it
+  for the period;</li>
+<li>the member limit <strong>GPUs at once</strong> on the account, when set.</li>
+</ul>
+<p>The tier limits of <code>orga</code> / <code>orga2</code> (<code>MaxTRESPerAccount</code>, <code>MaxTRESPerUser</code>) do
+<strong>not</strong> apply: they belong to that QOS, and reservation jobs run under
+<code>&lt;pi&gt;-res</code>. The reservation QOS sets its own GPU ceiling with <code>GrpTRES</code>.</p>
+<h2>Step by step</h2>
+<p>Examples use <code>&lt;pi&gt;</code> for the PI's username, <code>&lt;account&gt;</code> for the Slurm
+account, <code>&lt;reservation&gt;</code> for the reservation name and <code>N</code> for the GPUs of the
+reserved nodes.</p>
+<p>Where each command runs:</p>
+<ul>
+<li><code>sacctmgr</code> and <code>scontrol</code>: any host with the cluster's Slurm client (a login
+  node, for example), as a Slurm administrator: <code>root</code>, the SlurmUser, or a
+  user with <code>AdminLevel=Administrator</code> (<code>sacctmgr show user &lt;you&gt;
+  format=User,AdminLevel</code>). A user without it gets <code>Access/permission denied</code>.
+  On a host without the Slurm client, run the same command inside the
+  controller container: <code>docker exec &lt;cluster&gt;-slurmctld &lt;command&gt;</code>.</li>
+<li>the ColdFront side: in the portal, as a superuser (All Allocations,
+  Allocation Detail, Django Admin, Admin Tools → <strong>Sync Accounts</strong>). No shell
+  is needed for it.</li>
+</ul>
+<h3>1. Create the QOS</h3>
+<p>Free account:</p>
+<pre><code class="language-bash">sacctmgr -i add qos &lt;pi&gt;-res \
+  UsageFactor=0 Flags=UsageFactorSafe,RequiresReservation GrpTRES=gres/gpu=N
+</code></pre>
+<p>Paid account billed for the reservation:</p>
+<pre><code class="language-bash">sacctmgr -i add qos &lt;pi&gt;-res \
+  Flags=RequiresReservation GrpTRES=gres/gpu=N
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>UsageFactor=0</code></td>
+<td>the jobs add nothing to the account's Slurm usage: SU budget, spend cap, fair share</td>
+</tr>
+<tr>
+<td><code>Flags=UsageFactorSafe</code></td>
+<td>with <code>AccountingStorageEnforce=safe</code>, the start-time check uses the factor; only meaningful with <code>UsageFactor</code></td>
+</tr>
+<tr>
+<td><code>Flags=RequiresReservation</code></td>
+<td>a job with this QOS is refused unless it runs in a reservation, so the QOS is useless anywhere else</td>
+</tr>
+<tr>
+<td><code>GrpTRES=gres/gpu=N</code></td>
+<td>all jobs under the QOS together hold at most N GPUs</td>
+</tr>
+</tbody>
+</table>
+<p>Check:</p>
+<pre><code class="language-bash">sacctmgr -nP show qos &lt;pi&gt;-res format=Name,Flags,UsageFactor,GrpTRES
+</code></pre>
+<h3>2. Create the reservation</h3>
+<p>The QOS must exist first, since the reservation names it.</p>
+<pre><code class="language-bash">scontrol create reservation \
+  ReservationName=&lt;reservation&gt; StartTime=2026-12-09T11:00:00 Duration=14-00:00:00 \
+  Nodes=&lt;node&gt; PartitionName=&lt;partition&gt; Accounts=&lt;account&gt; Users=&lt;pi&gt; \
+  QOS=&lt;pi&gt;-res Flags=SPEC_NODES
+</code></pre>
+<p>Times are cluster local time. Leave <code>Users=</code> out to open the reservation to
+every member of the account. To let one more person in later:</p>
+<pre><code class="language-bash">scontrol update ReservationName=&lt;reservation&gt; Users=&lt;pi&gt;,&lt;user&gt;
+</code></pre>
+<p>Check that the partition accepts the account and the QOS:</p>
+<pre><code class="language-bash">scontrol show partition &lt;partition&gt; | grep -E 'AllowAccounts|AllowQos'
+</code></pre>
+<p><code>AllowAccounts</code> must include the account's root (OrgA or ORGB). When
+<code>AllowQos</code> is a list, add <code>&lt;pi&gt;-res</code> to it in the partition's line of the
+slurm.conf mirror and run <code>scontrol reconfigure</code>.</p>
+<h3>3. Register the name in ColdFront</h3>
+<p>Django Admin → <strong>Slurm QOS</strong> → <strong>Add</strong>:</p>
+<ul>
+<li><strong>Cluster</strong>: the cluster of the reservation;</li>
+<li><strong>Name</strong>: <code>&lt;pi&gt;-res</code>, exactly as in Slurm;</li>
+<li><strong>Role</strong>: "— none (only through QoS pins, or legacy free/paid) —". Any other
+  role gives the QOS to every account of that class;</li>
+<li><strong>Ensure in slurm</strong>: <strong>unticked</strong>. Ticked, the sync would re-create the QOS
+  if it were deleted, as a plain QOS without UsageFactor, Flags or GrpTRES;</li>
+<li>every other field blank (Priority <code>0</code>).</li>
+</ul>
+<p>This row only makes <code>&lt;pi&gt;-res</code> appear in the QoS select of Allocation Detail.</p>
+<h3>4. Put the QOS on the account</h3>
+<p>Find the allocation that owns the account. In the portal, <strong>All
+Allocations</strong> (<code>/allocation/</code>), open the search form and fill in:</p>
+<ul>
+<li><strong>Allocation Attribute Name</strong>: <code>slurm_account_name</code>;</li>
+<li><strong>Allocation Attribute Value</strong>: <code>&lt;account&gt;</code>, exactly (the match is exact);</li>
+<li>tick <strong>Show all allocations</strong>, then <strong>Search</strong>.</li>
+</ul>
+<p>The list shows the one allocation that owns the account; open it
+(<code>/allocation/&lt;id&gt;/</code>).</p>
+<p><strong>Write down the QoS and DefaultQoS the allocation has now</strong> (table
+<strong>Allocation Attributes</strong>, a blank row reads "— cluster default (...) —"):
+the cleanup puts them back.</p>
+<p>In the same table:</p>
+<ol>
+<li>row <strong>QoS</strong>: choose <code>&lt;pi&gt;-res</code>, click that row's blue save button;</li>
+<li>row <strong>DefaultQoS</strong>: choose the account's current default (the
+   "— cluster default (...) —" label shows it when the row is blank; a free
+   account's is <code>scavenger</code>), click that row's save button.</li>
+</ol>
+<p>Each row saves on its own; each click shows a green message. The line under
+QoS then lists what the account will receive, e.g. <code>&lt;pi&gt;-res: Priority 0 →
++0; scavenger: Priority 0 → +0</code>.</p>
+<p>ColdFront adds the default to the list, so the account keeps its usual QOS
+and gains <code>&lt;pi&gt;-res</code>. Never leave DefaultQoS blank here: the default would
+become <code>&lt;pi&gt;-res</code>, and with <code>RequiresReservation</code> every job submitted without
+<code>--qos</code> would be refused outside the reservation.</p>
+<p>When the account usually holds <strong>more than one</strong> QOS (a list, not only its
+default), the selects cannot express it: in Django Admin → <strong>Allocation
+attributes</strong>, set <code>QoS</code> to the full list plus the reservation QOS
+(<code>orga2,&lt;pi&gt;-res</code>) and <code>DefaultQoS</code> to its default.</p>
+<h3>5. Apply and check</h3>
+<p>The scheduled Slurm sync applies the pin within 15 minutes. To apply it now:
+portal → Admin Tools → <strong>Sync Accounts</strong> (superuser), confirm. It runs one
+full pass in the background; give it a few minutes. The <strong>Sync QOS</strong> button
+on Allocation Detail reaches Slurm only where the portal runs with
+<code>PLUGIN_SLURM</code> on; Sync Accounts always does.</p>
+<p>Then check, where you run the Slurm commands:</p>
+<pre><code class="language-bash">sacctmgr -nP show assoc where account=&lt;account&gt; format=Account,User,QOS,DefaultQOS
+scontrol show reservation &lt;reservation&gt; | grep -E 'Nodes|Users|Accounts|QOS'
+</code></pre>
+<p>Expected: every line of <code>sacctmgr</code> (the account row and one per member) shows
+both QOS with the usual default, e.g. <code>&lt;account&gt;|&lt;user&gt;|&lt;pi&gt;-res,scavenger|scavenger</code>.
+If the list did not change after a sync, the attributes were not saved:
+step 4, one save per row.</p>
+<p>Optional preview, from the management host:
+<code>docker exec coldfront coldfront sync_slurm --pi &lt;pi&gt; --dry-run</code> prints
+<code>set QOS &lt;pi&gt;-res,&lt;default&gt; default=&lt;default&gt; for &lt;account&gt;</code> before anything
+changes.</p>
+<h3>6. Tell the PI how to submit</h3>
+<pre><code class="language-bash">#SBATCH -p &lt;partition&gt;
+#SBATCH -A &lt;account&gt;
+#SBATCH --qos=&lt;pi&gt;-res
+#SBATCH --reservation=&lt;reservation&gt;
+#SBATCH --gres=gpu:N
+#SBATCH --time=2-00:00:00
+</code></pre>
+<p>Interactive:</p>
+<pre><code class="language-bash">srun -p &lt;partition&gt; -A &lt;account&gt; --qos=&lt;pi&gt;-res --reservation=&lt;reservation&gt; --gres=gpu:1 --time=4:00:00 --pty bash
+</code></pre>
+<p>Tell them: at most N GPUs at once across their jobs in the reservation; jobs
+must end before the reservation's EndTime (by default Slurm stops what is
+still running then, unless slurm.conf sets <code>ResvOverRun</code>); <code>squeue -R
+&lt;reservation&gt;</code> lists the jobs; on a free account the reservation does not
+use the SU budget; on a paid account it is billed like any job.</p>
+<h3>7. Clean up after EndTime</h3>
+<p>In this order:</p>
+<ol>
+<li>Allocation Detail: set QoS and DefaultQoS back to what you wrote down in
+   step 4 ("cluster default" when they were blank), then Admin Tools →
+   <strong>Sync Accounts</strong> (or wait for the 15-minute sync). The QOS leaves the
+   account and its members; check with the <code>sacctmgr show assoc</code> line of
+   step 5, and run Sync Accounts again if a member line still lists it.</li>
+<li><code>sacctmgr -i delete qos &lt;pi&gt;-res</code> (the
+   reservation must have ended, or <code>scontrol delete ReservationName=&lt;reservation&gt;</code>).</li>
+<li>Django Admin → Slurm QOS → delete the <code>&lt;pi&gt;-res</code> row.</li>
+</ol>
+<p>Deleting the QOS while it is still pinned makes every sync of that PI fail to
+set the account's list.</p>
+<h2>When something does not work</h2>
+<table>
+<thead>
+<tr>
+<th>What you see</th>
+<th>Why</th>
+<th>What to do</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Invalid qos specification</code> at submit</td>
+<td>the QOS is not on the account yet</td>
+<td>steps 4 and 5; check the QoS row on Allocation Detail</td>
+</tr>
+<tr>
+<td>The account keeps its old QOS list after a sync</td>
+<td>the allocation attributes were not saved</td>
+<td>step 4, one save per row</td>
+</tr>
+<tr>
+<td><code>Access denied to requested reservation</code></td>
+<td>the user is not in <code>Users=</code>, the account not in <code>Accounts=</code>, or the job lacks <code>--qos=&lt;pi&gt;-res</code></td>
+<td>fix the reservation or the submit line</td>
+</tr>
+<tr>
+<td>A job with <code>--qos=&lt;pi&gt;-res</code> refused outside the reservation</td>
+<td><code>RequiresReservation</code>, as intended</td>
+<td>add <code>--reservation=&lt;reservation&gt;</code></td>
+</tr>
+<tr>
+<td><code>Invalid account or account/partition combination</code></td>
+<td>the partition's <code>AllowAccounts</code> excludes the account's root</td>
+<td>partition line in the slurm.conf mirror</td>
+</tr>
+<tr>
+<td>Pending <code>QOSGrpGRES</code></td>
+<td>the reservation's N GPUs are in use</td>
+<td>expected; the next job starts when one ends</td>
+</tr>
+<tr>
+<td>Pending <code>AssocGrpGRES</code></td>
+<td>the PI GPU cap or a member's GPUs-at-once limit</td>
+<td>Allocation Detail: row <strong>MaxTRESPerPI</strong>, column <strong>GPUs at once</strong> in Users in Allocation; raise for the period</td>
+</tr>
+<tr>
+<td>The QOS keeps disappearing from the account</td>
+<td>it was added with <code>sacctmgr modify account ... qos+=</code></td>
+<td>pin it on the allocation (step 4)</td>
+</tr>
+</tbody>
+</table></div>
+      </main>
+    </div>
+  </body>
+</html>

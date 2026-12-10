@@ -60,7 +60,7 @@ body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
         <aside class="site-sidebar">
           <div class="sidebar-brand">CLOACK Stack</div>
           <div class="sidebar-links">
-            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html">Staff</a><a href="superuser.html">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html" class="active">QoS and GPU limits</a>
+            <a href="../index.html">Home</a><a href="../readme.html">README</a><a href="../cloack.html">CLOACK</a><a href="../architecture.html">Architecture</a><a href="../cluster-models.html">Cluster Models</a><a href="../help.html">Help</a><a href="../help.html#helpdesk-extensions">Helpdesk Extensions</a><a href="index.html">User Guide (by role)</a><div style="margin-top:14px; color:#5a6d7f; font-size:0.78rem; padding:0 14px; letter-spacing:1px; text-transform:uppercase;">Roles</div><a href="user.html">User</a><a href="pi.html">PI</a><a href="staff.html">Staff</a><a href="superuser.html">Superuser</a><a href="admin.html">Admin</a><a href="financial.html">Financial</a><a href="su-budgets.html">SU budgets</a><a href="qos-gpu-limits.html" class="active">QoS and GPU limits</a><a href="reservations.html">Reservations</a>
           </div>
         </aside>
         
@@ -183,7 +183,7 @@ its class:</p>
 <tr>
 <td><code>condo</code></td>
 <td><code>AllocationBilling.billing_type = credit_holder</code> (checked first)</td>
-<td>pinned per allocation (<code>QoS</code>/<code>DefaultQoS</code>)</td>
+<td>pinned per allocation (<code>QoS</code>/<code>DefaultQoS</code>); without a pin, role <code>condo</code> (this includes the <code>&lt;pi&gt;_&lt;abbr&gt;</code> parent account of a condo project with one allocation per partition, which never carries a pin)</td>
 </tr>
 <tr>
 <td><code>default</code></td>
@@ -206,6 +206,11 @@ its class:</p>
 <code>scavenger</code> when it matched, else the first match. An account whose class
 matches no row is left untouched and logged as a WARNING. A cluster whose
 QOS rows all have a blank Role keeps the older free/paid policy.</p>
+<p>The Role is not a label. Every row with a given Role goes on every account of
+that class that has no pin, so a QOS that accounts should only get through a
+pin (a tier such as <code>orga2</code>, a hardware condo QOS such as <code>a100_condo</code>) keeps
+its Role blank. Role <code>condo</code> on <code>orga4</code>, for example, would let every condo
+account without a pin run up to 64 GPUs under <code>orga4</code>.</p>
 <h3>GPU concurrency limits: where each lives and what it counts</h3>
 <table>
 <thead>
@@ -293,7 +298,7 @@ account below it in the tree.</p>
 <tr>
 <td><code>QoS</code> / <code>DefaultQoS</code> pin</td>
 <td>cluster default for the account's class</td>
-<td>overrides the class; partial fills are completed</td>
+<td>overrides the class; partial fills are completed. <code>DefaultQoS</code> takes one QOS name (the list goes in <code>QoS</code>); the portal and Django Admin refuse more</td>
 </tr>
 </tbody>
 </table>
@@ -523,7 +528,8 @@ Preview with
 <li><a href="su-budgets.html"><code>su-budgets.md</code></a> (SU budgets and <code>AssocGrpBillingMinutes</code>),
   <a href="user.html"><code>user.md</code></a> (QoS from the user's side), <a href="pi.html"><code>pi.md</code></a> (QoS
   pins as a PI sees them), <a href="superuser.html"><code>superuser.md</code></a> (approving
-  allocations).</li>
+  allocations), <a href="reservations.html"><code>reservations.md</code></a> (a reservation for one
+  lab with its own QOS).</li>
 <li>In-app <strong>Staff Help</strong> (<code>/staff/help/</code>): QOS policy, partition and QOS
   conventions, Slurm account hierarchy.</li>
 <li><code>slurm/README.md</code> (troubleshooting, <code>job_submit.lua</code>).</li>
