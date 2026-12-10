@@ -439,6 +439,11 @@ cap stops a runaway long before the bill does.</p>
 <td>Ask your PI to add you; accept the ToS on <code>/user/user-profile/</code>; then re-SSH and follow the prompts (password + TOTP, or the browser Device Flow)</td>
 </tr>
 <tr>
+<td>Login stops on "We are sorry... The ID token issued by the identity provider does not match the configured essential claim" (portal, OnDemand, or the browser step of an SSH login)</td>
+<td>Microsoft signed you in with an account that is not your OrgA account, usually another university's or a personal Microsoft account the browser was already signed in to</td>
+<td>Open a private (incognito) browser window, or sign out of the other account at Microsoft first; go to the portal and click the campus ID login button; when Microsoft asks which account to use, choose <strong>Use another account</strong> and sign in as <code>&lt;campus ID&gt;@alt.example.edu</code>. No campus ID? Register as an external collaborator on the portal instead</td>
+</tr>
+<tr>
 <td>Banner says "Activate TOTP" but I already enrolled</td>
 <td>The enrolment check runs every 30 minutes</td>
 <td>Wait, or open <code>/user/user-profile/</code>; if it persists open a helpdesk ticket</td>

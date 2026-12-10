@@ -642,8 +642,34 @@ queues to keep showing new tickets.</p>
 <td>Anything from a stale billing state to a Slurm account in the wrong place</td>
 <td>Allocation Detail &gt; <strong>Allocation Analyze</strong> &gt; <strong>Run analysis</strong> (staff only, read-only): every check with OK / WARN / FAIL, sbalance as the PI sees it, and <strong>Copy as text</strong> to paste into the ticket</td>
 </tr>
+<tr>
+<td>A ticket carries a screenshot of "We are sorry... The ID token issued by the identity provider does not match the configured essential claim"</td>
+<td>The person signed in to Microsoft with another account (another university's or a personal one), not their campus ID; the campus ID button only accepts <code>&lt;campus ID&gt;@alt.example.edu</code></td>
+<td>Send the reply below. Do not create the account by hand: it is created on their first login with the campus ID. No active campus ID means an external collaborator, who registers on the portal. A superuser can read which account Microsoft sent (<code>docs/admin-guide-cli.md</code> §3)</td>
+</tr>
 </tbody>
 </table>
+<h3>Reply for the "essential claim" login error</h3>
+<p>The screenshot alone does not say which account was used, so the reply does
+not name one:</p>
+<pre><code class="language-text">Thanks for reaching out. The error appears when the Microsoft sign-in page
+uses an account other than your OrgA account (for example another
+university's or a personal Microsoft account). Our login only accepts OrgA
+accounts, so it stopped there.
+
+To create your account:
+
+1. Open a private (incognito) browser window, or sign out of the other
+   account at Microsoft first.
+2. Go to the portal and click the campus ID login button.
+3. When Microsoft asks which account to use, choose &quot;Use another account&quot;
+   and sign in as &lt;campus ID&gt;@alt.example.edu.
+
+Your account will be created on that first login. If you do not have an
+active campus ID, for example if you collaborate with an OrgA group from another
+institution, reply to this message and we will help you register as an
+external collaborator.
+</code></pre>
 <h2>Where to go next</h2>
 <ul>
 <li><code>/staff/help/</code>: in-app help (Staff Help Page).</li>
