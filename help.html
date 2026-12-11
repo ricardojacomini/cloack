@@ -1796,100 +1796,6 @@ refuse a request whose project is archived.</p>
                 
 
                 <div class="card">
-                  <div class="card-header" id="h13">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c13"
-                              aria-expanded="false">Scheduled Tasks (django-q)</button>
-                    </h5>
-                  </div>
-                  <div id="c13" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><table class="table table-sm table-bordered">
-            <thead class="thead-light">
-              <tr><th>Task</th><th>Schedule</th><th>Purpose</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>sync_ldap_all</code></td><td>Daily 2 AM</td><td>ColdFront &rarr; LDAP (users, groups, home dirs, scratch symlinks)</td></tr>
-              <tr><td><code>sync_slurm_all</code></td><td>Every 15 min</td><td>ColdFront &rarr; Slurm (accounts, users, QOS, hierarchy). Safety net behind real-time signals. REST-first via slurmrestd; CLI fallback only on docker clusters / <code>REQUIRE_SLURM_CLI=True</code>.</td></tr>
-              <tr><td><code>collect_sacct_task</code> (shallow)</td><td>Every 15 min</td><td>Slurm &rarr; <code>SlurmJob</code> table, <strong>1-day</strong> lookback, <code>use_cli=True</code> <em>by design</em>: <code>sacct</code> streams from slurmdbd instead of building the huge REST response that cgroup-killed slurmrestd on whale days.</td></tr>
-              <tr><td><code>collect_sacct_task</code> (deep)</td><td>Daily 02:45</td><td>Same import over a <strong>7-day</strong> window via REST <code>/slurmdb/{v}/jobs</code> (chunked per day) &mdash; heals late accounting updates that the shallow pass has already aged out.</td></tr>
-              <tr><td><code>check_and_run_core_hours_reset</code></td><td>Daily 1 AM</td><td>Zeroes the <strong>ColdFront</strong> Core / Accelerator Usage gauges and <code>SlurmUserUsageSnapshot</code> rows when the scheduled date is reached (global <code>CoreHoursResetSettings</code> plus per-allocation <code>Next Reset</code> overrides). It <strong>never touches Slurm</strong> &mdash; association <code>RawUsage</code> is cleared by the controller's own <code>PriorityUsageResetPeriod</code>, which is <code>MONTHLY</code> on cluster-x since 2026-09-21. Keep the reset period on <strong>Monthly</strong> or the gauge and the enforcement drift apart.</td></tr>
-
-              <tr><td><code>sync_bare_metal_topology</code></td><td>Every 10 min</td><td>Reverse import: nodes / partitions / QOS from each <strong>bare-metal</strong> cluster's slurmrestd into ColdFront (<code>import_slurm_cluster --update</code>). Container clusters are skipped &mdash; their topology flows the other way (ColdFront &rarr; <code>slurm.conf</code>).</td></tr>
-              <tr><td><code>sync_totp_status_task</code></td><td>Every 30 min</td><td>Refresh <code>UserProfile.totp_enrolled</code> from the Keycloak admin REST API &mdash; drives the enrolment banner for OrgB / <code>ext-*</code> users. campus ID users are skipped (MFA comes from Entra).</td></tr>
-              <tr><td><code>refresh_slurm_jwt_task</code></td><td>Every 6 h (:17)</td><td>Regenerate the slurmrestd JWT (30-day lifespan) into <code>/etc/slurm/slurm_jwt.token</code>. Without it every REST write silently degrades to the <code>sacctmgr</code> CLI and trips the fallback WARN threshold.</td></tr>
-              <tr><td><code>renew_service_api_tokens</code></td><td>Daily 3 AM</td><td>Slide the <code>created</code> date of the service DRF tokens in <code>API_TOKEN_SERVICE_USERS</code> (default <code>coldfront</code> &mdash; the account the helpdesk authenticates as) so the 30-day <code>API_TOKEN_TTL_DAYS</code> never expires the SAME key.</td></tr>
-              <tr><td><code>converge_keycloak_federation_task</code></td><td>Hourly</td><td>Convert broker-local campus ID Keycloak rows (realm <code>orga</code>) onto LDAP federation. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>KEYCLOAK_FEDERATION_CONVERGE_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>, not restart).</td></tr>
-              <tr><td><code>refresh_rates_lua_task</code></td><td>Hourly</td><td>Re-renders <code>rates.lua</code> for every active cluster whose configuration ColdFront manages (<code>manage_config=True</code>, a container or shared-core controller reading the staged directory, <code>slurm.conf</code> already staged), so an effective-date rollover such as January&nbsp;1 or a rate data migration reaches the file without a save; the BillingRate / SlurmPartition save signals stay the immediate path. Writes only when the bytes change, then runs <code>scontrol reconfigure</code>: <code>job_submit.lua</code> reads <code>rates.lua</code> at plugin load, <code>cli_filter.lua</code> on every submit. Every cluster a CLOACK controller reads is written, <code>manage_config</code> or not (only <code>slurm.conf</code> stays with the operator when it is off): the same pass writes <code>qos_config.lua</code> and copies <code>cli_filter.lua</code> and <code>job_submit.lua</code> from the repo, each only when it differs, with one <code>scontrol reconfigure</code> after a real write. A coldfront restart runs it at boot and <code>coldfront refresh_cluster_lua [--cluster NAME] [--dry-run]</code> on demand (after a <code>git merge</code>); a configless login node still needs <code>systemctl restart sackd</code> before it uses a new <code>cli_filter.lua</code>. <code>RATES_LUA_EXCLUDE_PARTITIONS</code> (fnmatch patterns) leaves partitions out of <code>rates.lua</code>. <code>BILLING_RATE_LUA_AUTO_EXPORT=False</code> turns this task and the signals off.</td></tr>
-              <tr><td><code>reconcile_overdue_io_pauses</code></td><td>Daily 04:15</td><td>Applies the overdue-invoice rule once the grace window has elapsed (<code>SiteConfiguration.overdue_pause_window</code>: quarterly by default, monthly, or none): every Pay IO of an allocation with an <em>Overdue</em> billing period is paused with <code>pause_reason='overdue'</code>, and the pause is lifted when no period the IO funds is still Overdue. A status change on a period reconciles at once; this task only applies the date crossing.</td></tr>
-              <tr><td><code>flag_ended_classes</code></td><td>Daily 04:30</td><td>Marks class requests whose course end date has passed as <em>Ended</em> and opens one teardown ticket per class. Never deletes anything: student accounts go only through <strong>Delete Class</strong> on the class page.</td></tr>
-              <tr><td><code>collect_cluster_observatory</code></td><td>Every minute</td><td>Cluster Observatory: reads slurmrestd <code>/nodes</code> and <code>/jobs</code> of each active cluster (<code>/shares</code> every 15 minutes) and stores the reading the Observatory page and the Job Usage Metrics card show, a history point every 5 minutes and the GPU job starts for queue speed. A per-cluster lock skips a reading while the previous one runs; a failed reading is kept on the page and logged once, never a FAILED task. Successful runs are left out of the hourly audit catch-up. <strong>Always scheduled, inert outside dev</strong>: returns <code>SKIP</code> until <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (host-local <code>coldfront.env</code>, recreate qcluster); check the cost first with <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code>.</td></tr>
-              <tr><td><code>notify_login_lockouts_task</code></td><td>Every 5 min</td><td>E-mails a person whose Keycloak login was locked by brute-force detection at least <code>LOGIN_LOCKOUT_NOTIFY_THRESHOLD</code> times (default 3) in the last <code>LOGIN_LOCKOUT_NOTIFY_WINDOW_MINUTES</code> (default 60), at most once per <code>LOGIN_LOCKOUT_NOTIFY_REPEAT_HOURS</code> (default 24) and at most <code>LOGIN_LOCKOUT_NOTIFY_MAX_PER_RUN</code> e-mails per run. Keycloak answers <em>Invalid user credentials</em> before and after a lockout, so without it the person never learns why they cannot sign in. E-mail only, no ticket: Reply-To is the helpdesk intake of their affiliation, so a reply opens one. Reads the realms&#39; <code>USER_DISABLED_BY_TEMPORARY_LOCKOUT</code> events, so login events must be on. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>LOGIN_LOCKOUT_NOTIFY_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>). Preview with <code>coldfront notify_login_lockouts</code>; what was sent is under Admin &gt; Login lockout notices.</td></tr>
-              <tr><td><code>rotate_admin_log_task</code></td><td>Monthly</td><td>Archive-then-purge <code>django_admin_log</code>: rows older than <code>CLOACK_AUDIT_RETENTION_MONTHS</code> (default 12) are exported as gzip JSONL under <code>CLOACK_AUDIT_ARCHIVE_DIR</code>, then deleted.</td></tr>
-            </tbody>
-          </table>
-
-          <div class="alert alert-info">
-            <strong>Removed Phase 2:</strong> the 5-minute
-            <code>sync_weekly_cap_usage</code> poll is gone. Weekly-cap
-            spend is now served live by
-            <code>GET /api/v1/allocations/&lt;pk&gt;/weekly-usage/</code>
-            and rendered client-side on the allocation detail page.
-            Nothing is cached in the database (the old <code>Weekly Cap Usage ($)</code> attribute was removed).
-          </div>
-
-          <div class="alert alert-warning">
-            <strong>&ldquo;Weekly&rdquo; is the field name, not the window.</strong>
-            The spend cap and the per-allocation core / GPU-hour budgets are all
-            checked against the ONE association usage counter that slurmctld
-            clears on <code>PriorityUsageResetPeriod</code>. cluster-x runs
-            <code>MONTHLY</code> (since 2026-09-21, matching the one-month
-            billing period), so a <code>Weekly Cap ($)</code> value is enforced
-            <strong>per month</strong> there and the hour budgets are monthly
-            quotas &mdash; Slurm has no per-TRES reset period. The
-            Sunday&nbsp;00:00 week boundary in
-            <code>billing_queries.week_start_date</code> only matches a cluster
-            still configured <code>WEEKLY</code>.
-          </div>
-
-          <div class="alert alert-warning">
-            <strong>NOT on the schedule:</strong> Billing computation
-            (<code>AllocationBilling</code> and <code>SlurmAccountUsagePeriod</code>
-            rows) is <strong>manual only</strong>. New billing rows appear only
-            when staff presses <strong>Compute Billing</strong> on
-            <code>/billing/report/</code>, or via the CLI below. The 15-min
-            <code>sync_slurm_all</code> task never writes to the billing ledger.
-            Rationale: staff asked for a predictable, explicit compute action so
-            the report never gains new rows on its own.
-          </div>
-
-          <div class="alert alert-info">
-            <strong>Audit Trail:</strong> Every task uses <code>hook=TASK_HOOK</code>
-            which creates a Django Admin <code>LogEntry</code> on completion.
-            View in <strong>Admin &gt; Administration &gt; Log entries</strong>.
-            REST vs CLI counters per operation live in
-            <strong>Admin &gt; Slurm Sync Metrics</strong>.
-          </div>
-
-          <h6>Manual Task Execution</h6>
-          <pre class="bg-light p-3 rounded">
-# Inside the coldfront container (note: use `coldfront`, not manage.py):
-docker exec coldfront coldfront sync_ldap             # LDAP sync
-docker exec coldfront coldfront sync_slurm            # Slurm sync (REST-first)
-docker exec coldfront coldfront collect_sacct         # Import jobs from slurmrestd
-docker exec coldfront coldfront collect_sacct --use-cli  # Force sacct CLI
-
-# Billing computation (manual only, matches UI button):
-docker exec coldfront coldfront recalculate_billing --all   # &rarr; AllocationBilling rows
-docker exec coldfront coldfront sync_job_usage              # &rarr; SlurmAccountUsagePeriod rows
-
-# Diagnostic side-by-side sreport vs slurmrestd:
-docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0</pre></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h36">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1966,6 +1872,101 @@ reverts to e-mail without a code change;
 <code>HELPDESK_TICKET_BRIDGE_PUBLIC_FOLLOWUPS=False</code> makes the decision
 follow-ups internal notes.</p>
 </div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h13">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c13"
+                              aria-expanded="false">Scheduled Tasks (django-q)</button>
+                    </h5>
+                  </div>
+                  <div id="c13" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><table class="table table-sm table-bordered">
+            <thead class="thead-light">
+              <tr><th>Task</th><th>Schedule</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>sync_ldap_all</code></td><td>Daily 2 AM</td><td>ColdFront &rarr; LDAP (users, groups, home dirs, scratch symlinks)</td></tr>
+              <tr><td><code>sync_slurm_all</code></td><td>Every 15 min</td><td>ColdFront &rarr; Slurm (accounts, users, QOS, hierarchy). Safety net behind real-time signals. REST-first via slurmrestd; CLI fallback only on docker clusters / <code>REQUIRE_SLURM_CLI=True</code>.</td></tr>
+              <tr><td><code>collect_sacct_task</code> (shallow)</td><td>Every 15 min</td><td>Slurm &rarr; <code>SlurmJob</code> table, <strong>1-day</strong> lookback, <code>use_cli=True</code> <em>by design</em>: <code>sacct</code> streams from slurmdbd instead of building the huge REST response that cgroup-killed slurmrestd on whale days.</td></tr>
+              <tr><td><code>collect_sacct_task</code> (deep)</td><td>Daily 02:45</td><td>Same import over a <strong>7-day</strong> window via REST <code>/slurmdb/{v}/jobs</code> (chunked per day) &mdash; heals late accounting updates that the shallow pass has already aged out.</td></tr>
+              <tr><td><code>check_and_run_core_hours_reset</code></td><td>Daily 1 AM</td><td>Zeroes the <strong>ColdFront</strong> Core / Accelerator Usage gauges and <code>SlurmUserUsageSnapshot</code> rows when the scheduled date is reached (global <code>CoreHoursResetSettings</code> plus per-allocation <code>Next Reset</code> overrides). It <strong>never touches Slurm</strong> &mdash; association <code>RawUsage</code> is cleared by the controller's own <code>PriorityUsageResetPeriod</code>, which is <code>MONTHLY</code> on cluster-x since 2026-09-21. Keep the reset period on <strong>Monthly</strong> or the gauge and the enforcement drift apart.</td></tr>
+
+              <tr><td><code>sync_bare_metal_topology</code></td><td>Every 10 min</td><td>Reverse import: nodes / partitions / QOS from each <strong>bare-metal</strong> cluster's slurmrestd into ColdFront (<code>import_slurm_cluster --update</code>). Container clusters are skipped &mdash; their topology flows the other way (ColdFront &rarr; <code>slurm.conf</code>).</td></tr>
+              <tr><td><code>sync_totp_status_task</code></td><td>Every 30 min</td><td>Refresh <code>UserProfile.totp_enrolled</code> from the Keycloak admin REST API &mdash; drives the enrolment banner for OrgB / <code>ext-*</code> users. campus ID users are skipped (MFA comes from Entra).</td></tr>
+              <tr><td><code>refresh_slurm_jwt_task</code></td><td>Every 6 h (:17)</td><td>Regenerate the slurmrestd JWT (30-day lifespan) into <code>/etc/slurm/slurm_jwt.token</code>. Without it every REST write silently degrades to the <code>sacctmgr</code> CLI and trips the fallback WARN threshold.</td></tr>
+              <tr><td><code>renew_service_api_tokens</code></td><td>Daily 3 AM</td><td>Slide the <code>created</code> date of the service DRF tokens in <code>API_TOKEN_SERVICE_USERS</code> (default <code>coldfront</code> &mdash; the account the helpdesk authenticates as) so the 30-day <code>API_TOKEN_TTL_DAYS</code> never expires the SAME key.</td></tr>
+              <tr><td><code>converge_keycloak_federation_task</code></td><td>Hourly</td><td>Convert broker-local campus ID Keycloak rows (realm <code>orga</code>) onto LDAP federation. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>KEYCLOAK_FEDERATION_CONVERGE_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>, not restart).</td></tr>
+              <tr><td><code>refresh_rates_lua_task</code></td><td>Hourly</td><td>Re-renders <code>rates.lua</code> for every active cluster whose configuration ColdFront manages (<code>manage_config=True</code>, a container or shared-core controller reading the staged directory, <code>slurm.conf</code> already staged), so an effective-date rollover such as January&nbsp;1 or a rate data migration reaches the file without a save; the BillingRate / SlurmPartition save signals stay the immediate path. Writes only when the bytes change, then runs <code>scontrol reconfigure</code>: <code>job_submit.lua</code> reads <code>rates.lua</code> at plugin load, <code>cli_filter.lua</code> on every submit. Every cluster a CLOACK controller reads is written, <code>manage_config</code> or not (only <code>slurm.conf</code> stays with the operator when it is off): the same pass writes <code>qos_config.lua</code> and copies <code>cli_filter.lua</code> and <code>job_submit.lua</code> from the repo, each only when it differs, with one <code>scontrol reconfigure</code> after a real write. A coldfront restart runs it at boot and <code>coldfront refresh_cluster_lua [--cluster NAME] [--dry-run]</code> on demand (after a <code>git merge</code>); a configless login node still needs <code>systemctl restart sackd</code> before it uses a new <code>cli_filter.lua</code>. <code>RATES_LUA_EXCLUDE_PARTITIONS</code> (fnmatch patterns) leaves partitions out of <code>rates.lua</code>. <code>BILLING_RATE_LUA_AUTO_EXPORT=False</code> turns this task and the signals off.</td></tr>
+              <tr><td><code>reconcile_overdue_io_pauses</code></td><td>Daily 04:15</td><td>Applies the overdue-invoice rule once the grace window has elapsed (<code>SiteConfiguration.overdue_pause_window</code>: quarterly by default, monthly, or none): every Pay IO of an allocation with an <em>Overdue</em> billing period is paused with <code>pause_reason='overdue'</code>, and the pause is lifted when no period the IO funds is still Overdue. A status change on a period reconciles at once; this task only applies the date crossing.</td></tr>
+              <tr><td><code>flag_ended_classes</code></td><td>Daily 04:30</td><td>Marks class requests whose course end date has passed as <em>Ended</em> and opens one teardown ticket per class. Never deletes anything: student accounts go only through <strong>Delete Class</strong> on the class page.</td></tr>
+              <tr><td><code>collect_cluster_observatory</code></td><td>Every minute</td><td>Cluster Observatory: reads slurmrestd <code>/nodes</code> and <code>/jobs</code> of each active cluster (<code>/shares</code> every 15 minutes) and stores the reading the Observatory page and the Job Usage Metrics card show, a history point every 5 minutes and the GPU job starts for queue speed. A per-cluster lock skips a reading while the previous one runs; a failed reading is kept on the page and logged once, never a FAILED task. Successful runs are left out of the hourly audit catch-up. <strong>Always scheduled, inert outside dev</strong>: returns <code>SKIP</code> until <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (host-local <code>coldfront.env</code>, recreate qcluster); check the cost first with <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code>.</td></tr>
+              <tr><td><code>ldap_id_sentinel_task</code></td><td>Hourly</td><td>Looks for two LDAP accounts that share a <code>uidNumber</code> and two groups that share a <code>gidNumber</code> (an account&#39;s primary gid is shared by design and not compared). Read-only: it never repairs. E-mails the addresses in <code>LDAP_ID_SENTINEL_EMAILS</code> (host-local <code>coldfront.env</code>, comma list; empty = an ERROR log line only) at once for a new number or holder, then every <code>LDAP_ID_SENTINEL_REMIND_HOURS</code> (default 12) while the same list stays; there is no all-clear e-mail. The e-mail names the repair: <code>coldfront fix_duplicate_uids</code> (dry run, then <code>--yes</code>) for accounts, <code>coldfront repair_ldap_gids --dry-run</code> for groups. Returns <code>SKIP</code> after <code>LDAP_ID_SENTINEL_UNTIL</code> (default 2027-06-10). Preview with <code>coldfront ldap_id_sentinel</code>; <code>--test-email</code> proves delivery. env_file change &rArr; coldfront and qcluster <em>recreate</em>.</td></tr>
+              <tr><td><code>notify_login_lockouts_task</code></td><td>Every 5 min</td><td>E-mails a person whose Keycloak login was locked by brute-force detection at least <code>LOGIN_LOCKOUT_NOTIFY_THRESHOLD</code> times (default 3) in the last <code>LOGIN_LOCKOUT_NOTIFY_WINDOW_MINUTES</code> (default 60), at most once per <code>LOGIN_LOCKOUT_NOTIFY_REPEAT_HOURS</code> (default 24) and at most <code>LOGIN_LOCKOUT_NOTIFY_MAX_PER_RUN</code> e-mails per run. Keycloak answers <em>Invalid user credentials</em> before and after a lockout, so without it the person never learns why they cannot sign in. E-mail only, no ticket: Reply-To is the helpdesk intake of their affiliation, so a reply opens one. Reads the realms&#39; <code>USER_DISABLED_BY_TEMPORARY_LOCKOUT</code> events, so login events must be on. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>LOGIN_LOCKOUT_NOTIFY_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>). Preview with <code>coldfront notify_login_lockouts</code>; what was sent is under Admin &gt; Login lockout notices.</td></tr>
+              <tr><td><code>rotate_admin_log_task</code></td><td>Monthly</td><td>Archive-then-purge <code>django_admin_log</code>: rows older than <code>CLOACK_AUDIT_RETENTION_MONTHS</code> (default 12) are exported as gzip JSONL under <code>CLOACK_AUDIT_ARCHIVE_DIR</code>, then deleted.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="alert alert-info">
+            <strong>Removed Phase 2:</strong> the 5-minute
+            <code>sync_weekly_cap_usage</code> poll is gone. Weekly-cap
+            spend is now served live by
+            <code>GET /api/v1/allocations/&lt;pk&gt;/weekly-usage/</code>
+            and rendered client-side on the allocation detail page.
+            Nothing is cached in the database (the old <code>Weekly Cap Usage ($)</code> attribute was removed).
+          </div>
+
+          <div class="alert alert-warning">
+            <strong>&ldquo;Weekly&rdquo; is the field name, not the window.</strong>
+            The spend cap and the per-allocation core / GPU-hour budgets are all
+            checked against the ONE association usage counter that slurmctld
+            clears on <code>PriorityUsageResetPeriod</code>. cluster-x runs
+            <code>MONTHLY</code> (since 2026-09-21, matching the one-month
+            billing period), so a <code>Weekly Cap ($)</code> value is enforced
+            <strong>per month</strong> there and the hour budgets are monthly
+            quotas &mdash; Slurm has no per-TRES reset period. The
+            Sunday&nbsp;00:00 week boundary in
+            <code>billing_queries.week_start_date</code> only matches a cluster
+            still configured <code>WEEKLY</code>.
+          </div>
+
+          <div class="alert alert-warning">
+            <strong>NOT on the schedule:</strong> Billing computation
+            (<code>AllocationBilling</code> and <code>SlurmAccountUsagePeriod</code>
+            rows) is <strong>manual only</strong>. New billing rows appear only
+            when staff presses <strong>Compute Billing</strong> on
+            <code>/billing/report/</code>, or via the CLI below. The 15-min
+            <code>sync_slurm_all</code> task never writes to the billing ledger.
+            Rationale: staff asked for a predictable, explicit compute action so
+            the report never gains new rows on its own.
+          </div>
+
+          <div class="alert alert-info">
+            <strong>Audit Trail:</strong> Every task uses <code>hook=TASK_HOOK</code>
+            which creates a Django Admin <code>LogEntry</code> on completion.
+            View in <strong>Admin &gt; Administration &gt; Log entries</strong>.
+            REST vs CLI counters per operation live in
+            <strong>Admin &gt; Slurm Sync Metrics</strong>.
+          </div>
+
+          <h6>Manual Task Execution</h6>
+          <pre class="bg-light p-3 rounded">
+# Inside the coldfront container (note: use `coldfront`, not manage.py):
+docker exec coldfront coldfront sync_ldap             # LDAP sync
+docker exec coldfront coldfront sync_slurm            # Slurm sync (REST-first)
+docker exec coldfront coldfront collect_sacct         # Import jobs from slurmrestd
+docker exec coldfront coldfront collect_sacct --use-cli  # Force sacct CLI
+
+# Billing computation (manual only, matches UI button):
+docker exec coldfront coldfront recalculate_billing --all   # &rarr; AllocationBilling rows
+docker exec coldfront coldfront sync_job_usage              # &rarr; SlurmAccountUsagePeriod rows
+
+# Diagnostic side-by-side sreport vs slurmrestd:
+docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0</pre></div>
                   </div>
                 </div>
                 
