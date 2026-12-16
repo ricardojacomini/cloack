@@ -161,6 +161,13 @@ owner on PTO or an unassigned ticket; the ticket's audit note then says
 "on behalf of @owner". Once approved, the collaborator is listed on the row
 and the ticket shows up in their dashboard's Collaboration section. The owner
 gets no notice of a new request; ask them to open the ticket.</p>
+<p><strong>Timeline</strong> (button on the Follow-Ups card, next to Expand all) opens the
+whole conversation as one plain-text log, oldest first: date, who wrote it
+(the real sender of each incoming e-mail), public or private, status changes
+and attachment names, with each e-mail's quoted history removed so a long
+thread does not repeat itself. Tick <em>Show quoted history</em> to see every
+e-mail in full. <strong>Copy</strong> and <strong>Download</strong> give the same text, handy for a
+hand-over note or a meeting summary.</p>
 <h3>4. Read the analytics</h3>
 <pre><code>/dashboard/                              → ticket analytics by
                                             department / project, PI and
@@ -476,7 +483,7 @@ e-mail from the shared mailbox. Decide in ColdFront; the ticket follows.</p>
 <tr>
 <td><code>[Storage/&lt;org&gt;] Bucket creation / Bucket update for my_cluster-&lt;pi&gt;</code></td>
 <td>you press <strong>Send to CloudRequests Team</strong> on Storage Review</td>
-<td>addressed to the CloudRequests team (the queue's New Ticket CC Address), owned by you; closed by <strong>Mark provisioned</strong> ("PI notified"), or with a "Stop" note on Deny / archive</td>
+<td>addressed to the CloudRequests team (the queue's New Ticket CC Address), owned by you; closed by <strong>Mark provisioned</strong> ("PI notified"), or with a "Stop" note on Deny / archive. The team gets ONE e-mail, the opening: the closing note, the "Stop" note and their own replies are not e-mailed to them, so after a Deny reply as a Communication to tell them</td>
 </tr>
 <tr>
 <td><code>[IO/&lt;org&gt;]</code></td>
@@ -535,7 +542,7 @@ back to e-mail.</p>
 </tr>
 <tr>
 <td><code>WEKAFS - OrgA</code> / <code>WEKAFS - ORGB</code></td>
-<td>the CloudRequests team's provisioning tickets; the team's address is this queue's <em>New Ticket CC Address</em></td>
+<td>the CloudRequests team's provisioning tickets; the team's address is this queue's <em>New Ticket CC Address</em>. Here the <em>Updated Ticket CC Address</em> is copied on the opening e-mail only (one e-mail per request, so the team's tracker opens one item); later notices reach only the owner</td>
 </tr>
 </tbody>
 </table>
