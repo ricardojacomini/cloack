@@ -245,6 +245,7 @@ body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
   <li><strong>PI requests allocation</strong> &mdash; chooses the cluster resource, writes a justification and, for a paid allocation, picks the <strong>Pay IO Number</strong> that will fund it. Core-hour and GPU-hour budgets are not typed in here &mdash; they are seeded from the cluster's own defaults when the allocation is activated.</li>
   <li><strong>Staff reviews &amp; approves</strong> &mdash; allocation moves to <span class="badge badge-success">Active</span>.</li>
   <li><strong>Review outcomes</strong> &mdash; a <em>New</em> project is activated, sent back with <strong>Request changes</strong> (feedback required; the PI resubmits by saving the project) or <strong>denied</strong> (archived with the reason; the PI can reopen and resubmit). An allocation is approved or denied from <strong>Allocation Requests</strong> or Allocation Detail, the deny reason landing in the allocation description. <strong>Approve is refused while another live allocation of the same project resolves to the same Slurm account name</strong> (a second allocation without a SubProject suffix): staff set the suffix on the SubProject Scheme card first; suffixes are never assigned automatically. A paid allocation whose spend cap is still unset (<code>Weekly Cap ($)</code> = 0) is activated but its account is held (<code>GrpSubmitJobs=0</code>) until the PI or staff set a cap or choose <em>No cap</em>.</li>
+  <li><strong>End Date</strong> &mdash; from the day after an allocation's End Date its account is held (<code>GrpSubmitJobs=0</code>, the same hold as a paused IO Number): new jobs are refused, jobs already running continue, and the account and its members stay. Setting a later End Date on Allocation Detail (<strong>Update</strong>) releases it at the next sync; PIs ask for it with <strong>Request Change</strong>. An allocation without an End Date never ends.</li>
   <li><strong>Auto-seed on activation:</strong>
     <ul>
       <li>Default attributes seeded: Core Usage (Hours), Extra Core usage (Hours), Accelerator Usage (Hours), Extra Accelerator Usage (Hours), plus the blank <code>QoS</code> / <code>DefaultQoS</code> overrides</li>
@@ -378,8 +379,8 @@ body { background: #05070f; color: #c8d6e5; margin: 0; padding: 0;
             </thead>
             <tbody>
               <tr>
-                <td><code>scavenger</code> partition</td>
-                <td>Always free (preemptable jobs)</td>
+                <td><code>scavenger</code> QoS (and any partition whose AllowQos lists only free QoS)</td>
+                <td>Always free</td>
                 <td>UI (<code>job_views.py</code>) + CLI (<code>cli_filter.lua</code>)</td>
               </tr>
               <tr>
@@ -1279,6 +1280,9 @@ format=Account,User,QOS,DefaultQOS -P</code>.</p>
           </p>
           <p>
             <strong>One allocation per partition.</strong> A condo project can hold several allocations, one per partition purchase. On <em>Request New Allocation</em> (condo requests are staff only) pick the <strong>Partition</strong>: the account is named <code>&lt;pi&gt;_&lt;abbr&gt;_&lt;partition&gt;</code> (<code>admin1_condo_a100</code>) and every member association is created with <code>partition=&lt;partition&gt;</code>, so a job on another partition under that account is refused (<em>Invalid account or account/partition combination</em>). The partition is stored as the SubProject and Partition attributes and cannot be changed afterwards; the same partition twice on one project is refused, and the SubProject Scheme card does not apply to condo allocations. Every user-association write of these accounts goes through sacctmgr: a REST write creates a second association without a partition, which lifts the restriction. A sync pass that finds such a row logs a WARNING and never deletes it (deleting an association drops its usage); remove it by hand with <code>sacctmgr delete user where name=&lt;u&gt; account=&lt;acct&gt; partition=</code>. Check with <code>sacctmgr show assoc where account=&lt;acct&gt; format=Account,User,Partition</code>.
+          </p>
+          <p>
+            <strong>Condo partitions (<code>&lt;base&gt;_condo</code>).</strong> On a cluster that has them, a condo bought on a partition runs on its <code>&lt;base&gt;_condo</code> twin (same nodes, higher PriorityTier, usually <code>AllowQos=&lt;one condo QOS&gt;</code>). <em>Request New Allocation</em> on a condo project lists every available partition, the condo ones included, and staff pick the one the purchase is for. The account drops the <code>_condo</code> and turns <code>_</code> into <code>-</code> (<code>low_condo</code> &rarr; <code>&lt;pi&gt;_condo_low</code>, <code>a100_40_condo</code> &rarr; <code>&lt;pi&gt;_condo_a100-40</code>); the members are restricted to the real partition. QoS and DefaultQoS are set to the QOS the partition admits when its AllowQos names exactly one QOS that ColdFront knows on the cluster; otherwise set them on Allocation Detail. An account name already used by a live allocation of the project (an older allocation restricted to the shared partition) is refused: expire or remove that allocation first. The box <strong>Condo partitions: owner accounts only</strong> (Admin &gt; Slurm Clusters) adds a second check: <code>job_submit.lua</code> then refuses a job on a condo partition from any account that is not an approved condo allocation of that partition (submit and <code>scontrol update</code>; root is exempt). Tick it only after checking that everyone who runs on the condo partitions today is such an owner.
           </p>
           <p>
             <strong>Job priority per allocation.</strong> A QOS <code>Priority</code> never reaches the job as such: priority/multifactor adds <code>PriorityWeightQOS</code> &times; (QOS Priority &divide; highest QOS Priority on the cluster). Allocation Detail shows it next to the QoS and DefaultQoS rows (e.g. <em>Priority 25000 &rarr; +35000 (highest on the cluster)</em>), from the weights the topology import reads from <code>scontrol show config</code>; so a priority per allocation is a QOS per level (Admin &gt; Slurm QOS, Ensure in Slurm) pinned as QoS/DefaultQoS. Raising one QOS above the current highest lowers what every other QOS is worth. The staff field <strong>Priority (account)</strong> is the association priority of the allocation&#39;s account (<code>sacctmgr modify account where name=&lt;acct&gt; set priority=N</code>, written and kept by the sync, 0 to 2147483646, blank = not managed). It adds <code>PriorityWeightAssoc</code> &times; (value &divide; highest association priority) on top of the QoS part and only counts while <code>PriorityWeightAssoc</code> is above 0. Check with <code>sprio -w</code> (weights) and <code>sprio -l -j &lt;jobid&gt;</code> on a pending job.
@@ -2314,8 +2318,8 @@ Submitted batch job 43</pre>
           banner on for a cluster; with it on, the full cost breakdown is printed first and the
           &ldquo;no charge&rdquo; line comes last.</p>
           <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
-<span class="text-muted">$</span> srun --pty bash
-<span class="text-warning">[BILLING]</span> Partition 'scavenger' — no charge.
+<span class="text-muted">$</span> srun -p med -A admin1 --pty bash
+<span class="text-warning">[BILLING]</span> QOS 'scavenger' -- no charge.
 
 <span class="text-muted">$</span> srun -p med -A orgb-jdoe --pty bash
 <span class="text-warning">[BILLING]</span> Account 'orgb-jdoe' — no charge.</pre>
@@ -2330,7 +2334,7 @@ Submitted batch job 43</pre>
           <p>Available at <a href="/jobs/submit/">/jobs/submit/</a> for all authenticated users.</p>
           <table class="table table-sm table-bordered">
             <tbody>
-              <tr><td><strong>Free partition</strong></td><td>Submits immediately with <span class="badge badge-info">No charge</span> badge — no confirmation modal</td></tr>
+              <tr><td><strong>Free job</strong> (free QoS such as <code>scavenger</code>, <code>orgb-*</code> or no-charge account)</td><td>Submits immediately with <span class="badge badge-info">No charge</span> badge — no confirmation modal</td></tr>
               <tr><td><strong>Paid partition</strong></td><td>Shows <strong>Estimated Cost</strong> modal with resource breakdown (CPU Hours, GPU Hours, Rate, Charge) — user must click <strong>Agree &amp; Submit</strong></td></tr>
               <tr><td><strong>Live estimate</strong></td><td>Updates in real-time as you change <code>#SBATCH</code> directives (ntasks, cpus-per-task, time, gres)</td></tr>
               <tr><td><strong>Weekly cap badge</strong></td><td>When an account has a weekly cap, shows cap/usage/remaining below the cost estimate. Color-coded: green (&lt;80%), yellow (80-90%), red (&gt;90%)</td></tr>
@@ -3900,21 +3904,21 @@ The names below are the ones live on the production cluster <code>cluster-x</cod
 <ul>
   <li><strong>CPU partitions by billing tier</strong>: <code>low</code>, <code>med</code>, <code>high</code> &mdash; differ in TRES billing weight (cost per core-hour).</li>
   <li><strong>GPU partitions by hardware</strong>: <code>a100</code>, <code>l40s</code>, <code>h100</code>, <code>h200</code> (OrgA) and <code>b200</code>, <code>b300</code> (OrgB) &mdash; submit to the partition matching the GPU type your job needs. A job on a GPU partition <strong>must</strong> request GPUs (<code>--gres=gpu:N</code> or <code>--gpus=N</code>) or it is rejected at submit.</li>
-  <li><strong>Free partition</strong>: <code>scavenger</code> &mdash; preemptible and never billed.</li>
+  <li><strong>No free partition</strong>: free work runs on these same partitions under the <code>scavenger</code> QoS (below), never on a partition of its own.</li>
 </ul>
 
 <h6>QoS</h6>
 <p>Your QoS is decided by the <em>account</em> you submit under &mdash; it marks the account class, it is not a priority dial you turn.
 Your allocation already carries the right default, so most jobs never need <code>--qos</code> at all.</p>
 <ul>
-  <li><code>scavenger</code> &mdash; free, <em>preemptible</em>. Long max wall, no cost. Your job may be killed if a paid job needs the resources. Free work is still metered against your allocation's core-hour budget &mdash; 180,000 core-hours on a default <code>cluster-x</code> allocation &mdash; and that budget resets <strong>monthly</strong>.</li>
+  <li><code>scavenger</code>: free, never billed. It is the default QoS of your default (free) allocation's account, the one named after your username, so a job under that account needs no <code>--qos</code> and runs on the regular partitions. Free work is still metered against that allocation's core-hour budget (180,000 core-hours on a default <code>cluster-x</code> allocation), and that budget resets <strong>monthly</strong>.</li>
   <li><code>condo</code> &mdash; hardware-credit (condo) accounts, and <code>class</code> &mdash; course accounts. These, and the elevated GPU tiers <code>orga2</code>/<code>orga4</code>, are pinned to your allocation by staff &mdash; you never pass them by hand.</li>
   <li><code>orga</code> &mdash; standard paid QoS for batch work on OrgA accounts (OrgB accounts use <code>orgb</code>), where your allocation enables it.</li>
 </ul>
 
 <h6>Example submissions</h6>
 <pre>sbatch --partition=med --qos=orga job.sh            # paid CPU work
-sbatch --partition=scavenger --qos=scavenger run.sh  # free, preemptible
+sbatch --partition=med --account=&lt;username&gt; run.sh  # free: default account, scavenger QoS
 srun  --partition=a100 --qos=orga --gres=gpu:1 --pty bash  # interactive shell on an A100 (GPU request required)</pre></div>
                   </div>
                 </div>
