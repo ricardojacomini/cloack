@@ -1843,6 +1843,8 @@ did not take the request (<code>systemctl status cloack-weka-provision.path</cod
               <tr><td><code>reconcile_overdue_io_pauses</code></td><td>Daily 04:15</td><td>Applies the overdue-invoice rule once the grace window has elapsed (<code>SiteConfiguration.overdue_pause_window</code>: quarterly by default, monthly, or none): every Pay IO of an allocation with an <em>Overdue</em> billing period is paused with <code>pause_reason='overdue'</code>, and the pause is lifted when no period the IO funds is still Overdue. A status change on a period reconciles at once; this task only applies the date crossing.</td></tr>
               <tr><td><code>flag_ended_classes</code></td><td>Daily 04:30</td><td>Marks class requests whose course end date has passed as <em>Ended</em> and opens one teardown ticket per class. Never deletes anything: student accounts go only through <strong>Delete Class</strong> on the class page.</td></tr>
               <tr><td><code>collect_cluster_observatory</code></td><td>Every minute</td><td>Cluster Observatory: reads slurmrestd <code>/nodes</code> and <code>/jobs</code> of each active cluster (<code>/shares</code> every 15 minutes) and stores the reading the Observatory page and the Job Usage Metrics card show, a history point every 5 minutes and the GPU job starts for queue speed. A per-cluster lock skips a reading while the previous one runs; a failed reading is kept on the page and logged once, never a FAILED task. Successful runs are left out of the hourly audit catch-up. <strong>Always scheduled, inert outside dev</strong>: returns <code>SKIP</code> until <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (host-local <code>coldfront.env</code>, recreate qcluster); check the cost first with <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code>.</td></tr>
+              <tr><td><code>sync_ai_gateway_task</code></td><td>Every 15 min</td><td>Writes what the portal holds about <strong>AI Inference</strong> to the AI gateway: one group per AI Inference with its Monthly Token Cap and allowed models, and one key per listed user with the user&#39;s Tokens per month. An AI Inference that is not active, whose access is held (IO paused or inactive, End Date passed) or that has no model left has its group suspended; a removed or inactive user has the key disabled. Only differences are written, and nothing is created for an AI Inference that was never active. The same write runs right after each change on an AI Inference page. Users never see the gateway keys: they call with the REST API Token of My Profile, and the edge asks ColdFront which key the call gets. The gateway administration address and token are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until they are. Run it now with the action on that Admin page or <code>coldfront sync_ai_gateway</code> (<code>--dry-run</code> shows what would change).</td></tr>
+              <tr><td><code>sync_ai_models_task</code></td><td>Hourly</td><td>Copies the list of models the AI gateway serves into <strong>Admin &gt; AI models</strong>, so nobody types the catalog: a model the gateway lists and the catalog lacks is created, one it no longer lists stops being offered (<em>Gateway listed</em> unticked), one that comes back is listed again. It never changes the <em>Is active</em> box, the type, the visibility or the owner of an existing model. A new model takes type and visibility from the model request with that API name; without one it is public. The gateway address and key are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until a key is stored there, and changes nothing when the gateway cannot be read or lists no model. Run it now with the action on that Admin page or with <code>coldfront sync_ai_models</code> (<code>--dry-run</code> shows what would change).</td></tr>
               <tr><td><code>ldap_id_sentinel_task</code></td><td>Hourly</td><td>Looks for two LDAP accounts that share a <code>uidNumber</code> and two groups that share a <code>gidNumber</code> (an account&#39;s primary gid is shared by design and not compared). Read-only: it never repairs. E-mails the addresses in <code>LDAP_ID_SENTINEL_EMAILS</code> (host-local <code>coldfront.env</code>, comma list; empty = an ERROR log line only) at once for a new number or holder, then every <code>LDAP_ID_SENTINEL_REMIND_HOURS</code> (default 12) while the same list stays; there is no all-clear e-mail. The e-mail names the repair: <code>coldfront fix_duplicate_uids</code> (dry run, then <code>--yes</code>) for accounts, <code>coldfront repair_ldap_gids --dry-run</code> for groups. Returns <code>SKIP</code> after <code>LDAP_ID_SENTINEL_UNTIL</code> (default 2027-06-10). Preview with <code>coldfront ldap_id_sentinel</code>; <code>--test-email</code> proves delivery. env_file change &rArr; coldfront and qcluster <em>recreate</em>.</td></tr>
               <tr><td><code>notify_login_lockouts_task</code></td><td>Every 5 min</td><td>E-mails a person whose Keycloak login was locked by brute-force detection at least <code>LOGIN_LOCKOUT_NOTIFY_THRESHOLD</code> times (default 3) in the last <code>LOGIN_LOCKOUT_NOTIFY_WINDOW_MINUTES</code> (default 60), at most once per <code>LOGIN_LOCKOUT_NOTIFY_REPEAT_HOURS</code> (default 24) and at most <code>LOGIN_LOCKOUT_NOTIFY_MAX_PER_RUN</code> e-mails per run. Keycloak answers <em>Invalid user credentials</em> before and after a lockout, so without it the person never learns why they cannot sign in. E-mail only, no ticket: Reply-To is the helpdesk intake of their affiliation, so a reply opens one. Reads the realms&#39; <code>USER_DISABLED_BY_TEMPORARY_LOCKOUT</code> events, so login events must be on. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>LOGIN_LOCKOUT_NOTIFY_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>). Preview with <code>coldfront notify_login_lockouts</code>; what was sent is under Admin &gt; Login lockout notices.</td></tr>
               <tr><td><code>rotate_admin_log_task</code></td><td>Monthly</td><td>Archive-then-purge <code>django_admin_log</code>: rows older than <code>CLOACK_AUDIT_RETENTION_MONTHS</code> (default 12) are exported as gzip JSONL under <code>CLOACK_AUDIT_ARCHIVE_DIR</code>, then deleted.</td></tr>
@@ -1986,6 +1988,51 @@ reverts to e-mail without a code change;
 <code>HELPDESK_TICKET_BRIDGE_PUBLIC_FOLLOWUPS=False</code> makes the decision
 follow-ups internal notes.</p>
 </div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h38">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c38"
+                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
+                    </h5>
+                  </div>
+                  <div id="c38" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
+<h6>From inside the ColdFront container</h6>
+          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
+docker exec coldfront coldfront sync_slurm          # Full Slurm sync
+docker exec coldfront coldfront sync_ldap           # Full LDAP sync
+docker exec coldfront coldfront collect_sacct       # Import job data from sacct
+docker exec slurmctld sinfo -N                      # Node status
+docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
+docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
+docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
+<h6>Slurm Command</h6>
+          <pre class="bg-light p-3 rounded">
+# Set a cap:
+sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
+
+# Remove a cap (unlimited):
+sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
+The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
+            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
+            the limit does <em>not</em> reset usage.
+<h5>How it propagates</h5>
+<pre class="small">PI toggles Pause on the IO
+  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
+      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
+            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
+      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
+            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
+            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
+<p>The 15-minute full sync recomputes the same map for every account.
+<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
+before anything is written.</p>
+<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 
@@ -2218,51 +2265,6 @@ your projects, storage and data are untouched.</p>
 <p>The limit is yours to change at any time, which is the point: it is a safety net
 against an unexpected bill, not an approval step. Only the PI can change it — a member
 of the project has to ask.</p></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h38">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c38"
-                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
-                    </h5>
-                  </div>
-                  <div id="c38" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
-<h6>From inside the ColdFront container</h6>
-          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
-docker exec coldfront coldfront sync_slurm          # Full Slurm sync
-docker exec coldfront coldfront sync_ldap           # Full LDAP sync
-docker exec coldfront coldfront collect_sacct       # Import job data from sacct
-docker exec slurmctld sinfo -N                      # Node status
-docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
-docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
-docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
-<h6>Slurm Command</h6>
-          <pre class="bg-light p-3 rounded">
-# Set a cap:
-sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
-
-# Remove a cap (unlimited):
-sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
-The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
-            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
-            the limit does <em>not</em> reset usage.
-<h5>How it propagates</h5>
-<pre class="small">PI toggles Pause on the IO
-  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
-      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
-            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
-      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
-            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
-            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
-<p>The 15-minute full sync recomputes the same map for every account.
-<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
-before anything is written.</p>
-<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 

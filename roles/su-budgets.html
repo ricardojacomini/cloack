@@ -110,7 +110,7 @@ you mean.</p>
 </tr>
 <tr>
 <td><strong>Per-job sum</strong></td>
-<td><code>AllocTRES billing x elapsed / 3600</code> per run of a job, the whole run in the month it started (not clipped to the window). Since December 2026 the ledger (<code>SlurmJob</code>) has one row per run, so it counts every run of a requeued job like the accounting total; earlier months hold only the last run.</td>
+<td><code>AllocTRES billing x elapsed / 3600</code> per run of a job, the whole run in one month (not clipped to the window): the invoice puts it in the month it ended, Job Metrics and the <code>Budget (SU)</code> usage of the 15-min sync in the month it started. Since December 2026 the ledger (<code>SlurmJob</code>) has one row per run, so it counts every run of a requeued job like the accounting total; earlier months hold only the last run.</td>
 <td><code>sacct -X -D -A &lt;acct&gt; -S &lt;period start&gt; --format=JobID,Restarts,State,Elapsed,AllocTRES -P</code> (<code>-X</code> drops steps, <code>-D</code> keeps the earlier runs of requeued jobs; without <code>-D</code> the sum is low)</td>
 <td>Job Metrics, the invoice (<code>SlurmJob.billing_su</code>), <code>Budget (SU)</code> usage on Project Detail and Submit Job (via the 15-min sync), ad-hoc scripts</td>
 </tr>
