@@ -511,9 +511,9 @@ restart.</p>
 <td>Shared secret of the ColdFront → helpdesk ticket bridge (both containers).</td>
 </tr>
 <tr>
-<td><code>OOD_HOST_REGEX</code>, <code>OOD_GRAFANA_URL</code>, <code>OOD_ALLOWLIST_PATH</code></td>
+<td><code>OOD_HOST_REGEX</code>, <code>OOD_GRAFANA_URL</code>, <code>OOD_ALLOWLIST_PATH</code>, <code>OOD_VAST_DATA</code></td>
 <td><code>.env</code></td>
-<td>OnDemand node proxy for Interactive Apps (no quotes), Grafana job-stats target, Files allowlist.</td>
+<td>OnDemand node proxy for Interactive Apps (no quotes), Grafana job-stats target, Files allowlist, VAST host mount shown at <code>/vast</code> (add <code>/vast</code> to the allowlist too; <code>OOD_VAST_PROPAGATION=rslave</code> when VAST is an autofs mount; <code>OOD_PROJECTS_PROPAGATION=rslave</code> likewise for an autofs <code>/projects</code>).</td>
 </tr>
 <tr>
 <td><code>OOD_SHELL_INACTIVE_TIMEOUT_MS</code>, <code>OOD_SHELL_MAX_DURATION_MS</code>, <code>OOD_SHELL_PING_PONG</code></td>
