@@ -1379,152 +1379,6 @@ PartitionName=b200 Nodes=gpu-02 State=UP AllowQos=orgb          AllowAccounts=Or
                 
 
                 <div class="card">
-                  <div class="card-header" id="h10">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c10"
-                              aria-expanded="false">Project Storage — WekaFS integration</button>
-                    </h5>
-                  </div>
-                  <div id="c10" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body">
-<p><strong>Project Storage</strong> is the Weka filesystem as a single thing —
-one filesystem per PI, one directory per project. Its value is the
-<em>total capacity</em> and it <em>includes</em> the <strong>Cache</strong>
-(the flash/SSD share). The split is invisible in the filesystem; PIs never see
-the words "object", "tier", "hot" or "cold". Scratch storage (per-PI
-<code>/scratch</code>)
-is a separate thing and is not part of Project Storage.</p>
-<p><strong>How PIs request it:</strong> the Create/Update Project forms no
-longer carry storage fields. PIs use the <em>Project Storage</em> card on the
-Project Detail page (<em>Request Storage Change</em>) to submit a change
-request (Project Storage TB + Cache TB + justification, which is required
-above the Cache cap). The request is <em>pending</em> while staff agrees on the size
-with the PI on its helpdesk ticket, then <em>being set up</em> once staff sends
-the agreed values to the WekaFS team; values only land on the project when
-staff marks it provisioned, and a "Project Storage under review" (then "being
-set up") banner plus a badge sit on the project page meanwhile. One open
-request per project: cancel it while pending to submit different values. The card is not offered on default or archived projects, and
-condo (hardware-credit) projects are staff-managed — their PIs ask the Arch
-team instead of submitting.</p>
-<p><strong>Rules</strong> (validated at submit AND re-checked at approval):
-Cache &le; Project Storage; the PI's total Cache across all projects must fit
-the PI's effective Cache cap (10&nbsp;TB by default, or a per-PI cap set by
-staff). Requests above the cap require a justification and an explicit staff
-override at approval. The re-check uses live sums, so another of the PI's
-projects growing in the meantime can make a pending request fail review.</p>
-<p><strong>Billing:</strong> the Cache and the Project Storage total are each
-billed per TB-month from the rate catalog. The charge does not depend on jobs
-— a billable allocation with provisioned storage gets a monthly usage period,
-so the invoice carries the <em>Cache (TB)</em> and <em>Project Storage (TB)</em>
-lines even in a month with zero compute.</p>
-<p><strong>Field mapping (legacy names kept):</strong>
-<code>storage_tb</code> = Cache &rarr; Weka <code>ssd_capacity</code>;
-<code>backup_tb</code> = Project Storage total &rarr; Weka
-<code>total_capacity</code>. Billing: rate type <code>storage</code> bills the
-Cache, <code>backup</code> bills the Project Storage total.</p>
-<p><strong>Where to see it:</strong> <em>Projects &rarr; My Storage</em> lists every
-project you lead or belong to that has Project Storage or a pending request: the
-Project Storage and Cache sizes, the pending change, a monthly estimate at today's
-rates and the project directory path. Its <em>Request Storage</em> button lists the
-projects you can request storage on and opens the request form on that project's
-page.</p>
-</div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h33">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c33"
-                              aria-expanded="false">WekaFS — Cache / Project Storage Capacity Mapping</button>
-                    </h5>
-                  </div>
-                  <div id="c33" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body">
-<p><strong>One WekaFS filesystem per PI.</strong> ColdFront sums the PI's
-projects and provisions the filesystem with <em>replace semantics</em>: the
-FS tracks the summed provisioned values exactly (grows and shrinks; Weka
-itself refuses any shrink below used data, which surfaces as a sync
-error).</p>
-<p><strong>Names and layout (flat, user decision 2026-09-04 — matches mgmt-host
-manual practice):</strong> the filesystem is named after the PI's LDAP uid
-(<code>admin1</code>, <code>orgb-aviralku</code>) and provisioning mkdirs the
-flat <code>${PROJECTS_MOUNT}/&lt;pi&gt;/</code> (default <code>/projects</code>)
-— no <code>orga</code>/<code>orgb</code> tree and no per-<code>&lt;abbrev&gt;</code>
-subdirectory. The dir is chowned <code>&lt;pi&gt;:&lt;pi-group&gt;</code> 770
-<em>only when newly created</em>; an existing dir is never re-chowned, because
-ops sets custom ownership deliberately. Members of a PI whose paid project
-carries provisioned storage get a <code>projects_&lt;pi&gt;</code> symlink in
-their home, reconciled convergently by every <code>sync_ldap</code> pass — an
-approval (and staff <em>Edit Provisioned</em>) dispatches a per-PI sync so the
-links appear on approval day.</p>
-<table class="table table-sm table-bordered">
-  <thead>
-    <tr><th>Portal value</th><th>Weka payload</th><th>Meaning</th></tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td>Cache (&Sigma; <code>storage_tb</code>)</td>
-      <td><code>ssd_capacity</code></td>
-      <td>flash/SSD share of the filesystem</td>
-    </tr>
-    <tr>
-      <td>Project Storage (&Sigma; <code>backup_tb</code>)</td>
-      <td><code>total_capacity</code></td>
-      <td>TOTAL filesystem size — includes the Cache</td>
-    </tr>
-    <tr>
-      <td>Project Storage &minus; Cache</td>
-      <td>backed by <code>obs_name</code></td>
-      <td>object-store share (staff-internal concept — invisible to PIs)</td>
-    </tr>
-  </tbody>
-</table>
-<p>Weka rule: <code>ssd_capacity &le; total_capacity</code> &mdash; the Cache
-is a slice of the total, not an addition to it. That is why the portal
-enforces <em>Cache &le; Project Storage at PI-level sums</em>, plus the Cache
-cap (<code>WEKAFS_PI_HOT_CAP_TB</code>, default 10&nbsp;TB, per-PI override on
-the user profile). A PI with Cache but no Project Storage total gets an
-all-SSD filesystem sized to the Cache sum (legacy shape).</p>
-<p><strong>Units and guards:</strong> capacities are sent in <em>decimal</em> TB
-(<code>tb_to_bytes</code>), so a 3 TB request reads as exactly 3.00 TB in the
-Weka GUI; the at-target check tolerates 4&nbsp;KiB block rounding. A Cache sum
-larger than the Project Storage sum is clamped down to the total with a WARNING
-(Weka requires <code>ssd_capacity &le; total_capacity</code>). An untiered
-filesystem <em>rejects</em> an explicit <code>ssd_capacity</code>
-(<code>UntieredFilesystemCannotSetSSDCapacity</code>), so the payload omits it
-whenever no object store is attached. Reads tolerate the live API shape:
-<code>GET /fileSystems</code> reports <code>total_budget</code> /
-<code>ssd_budget</code> (not <code>total_capacity</code>), and rows with
-<code>is_removing=true</code> are skipped — a PUT against one 400s.</p>
-<p><strong>Naming history (staff awareness):</strong> until 2026-08-21 the
-portal said "Hot Storage" (= today's Cache) and "Cold Storage" (= today's
-Project Storage total). Field names <code>storage_tb</code>/<code>backup_tb</code>
-and the Weka payload are unchanged — labels only. The object store applies at
-filesystem <em>creation</em> only (<code>WEKAFS_OBS_NAME</code>, or the
-per-affiliation fallback <code>WEKAFS_OBS_NAME_OrgA</code> /
-<code>WEKAFS_OBS_NAME_ORGB</code> when the shared name is blank); attaching
-one to an existing filesystem is a manual <code>weka fs tier obs attach</code>
-(or delete + re-sync).</p>
-<p><strong>Debugging:</strong> set <code>WEKAFS_DEBUG=true</code> in
-<code>wekafs.env</code> and run <code>./start.sh wekafs-sync</code>; every
-API call and provisioning decision is appended as JSON lines under
-<code>${BASE_DATA}/coldfront/log/wekafs/</code> (container path
-<code>/opt/coldfront/log/wekafs</code>). Gotcha: <code>wekafs-sync</code> is
-<em>append-only</em> to <code>.env</code> — changing a key that is already there
-needs a manual edit of <code>.env</code> plus a forced recreate of
-coldfront/qcluster, or the container keeps the old value. Reference:
-<a href="https://docs.weka.io/weka-system-overview/data-storage">Weka data
-lifecycle overview</a>.</p>
-</div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h35">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1683,6 +1537,152 @@ did not take the request (<code>systemctl status cloack-weka-provision.path</cod
                 
 
                 <div class="card">
+                  <div class="card-header" id="h10">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c10"
+                              aria-expanded="false">Project Storage — WekaFS integration</button>
+                    </h5>
+                  </div>
+                  <div id="c10" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body">
+<p><strong>Project Storage</strong> is the Weka filesystem as a single thing —
+one filesystem per PI, one directory per project. Its value is the
+<em>total capacity</em> and it <em>includes</em> the <strong>Cache</strong>
+(the flash/SSD share). The split is invisible in the filesystem; PIs never see
+the words "object", "tier", "hot" or "cold". Scratch storage (per-PI
+<code>/scratch</code>)
+is a separate thing and is not part of Project Storage.</p>
+<p><strong>How PIs request it:</strong> the Create/Update Project forms no
+longer carry storage fields. PIs use the <em>Project Storage</em> card on the
+Project Detail page (<em>Request Storage Change</em>) to submit a change
+request (Project Storage TB + Cache TB + justification, which is required
+above the Cache cap). The request is <em>pending</em> while staff agrees on the size
+with the PI on its helpdesk ticket, then <em>being set up</em> once staff sends
+the agreed values to the WekaFS team; values only land on the project when
+staff marks it provisioned, and a "Project Storage under review" (then "being
+set up") banner plus a badge sit on the project page meanwhile. One open
+request per project: cancel it while pending to submit different values. The card is not offered on default or archived projects, and
+condo (hardware-credit) projects are staff-managed — their PIs ask the Arch
+team instead of submitting.</p>
+<p><strong>Rules</strong> (validated at submit AND re-checked at approval):
+Cache &le; Project Storage; the PI's total Cache across all projects must fit
+the PI's effective Cache cap (10&nbsp;TB by default, or a per-PI cap set by
+staff). Requests above the cap require a justification and an explicit staff
+override at approval. The re-check uses live sums, so another of the PI's
+projects growing in the meantime can make a pending request fail review.</p>
+<p><strong>Billing:</strong> the Cache and the Project Storage total are each
+billed per TB-month from the rate catalog. The charge does not depend on jobs
+— a billable allocation with provisioned storage gets a monthly usage period,
+so the invoice carries the <em>Cache (TB)</em> and <em>Project Storage (TB)</em>
+lines even in a month with zero compute.</p>
+<p><strong>Field mapping (legacy names kept):</strong>
+<code>storage_tb</code> = Cache &rarr; Weka <code>ssd_capacity</code>;
+<code>backup_tb</code> = Project Storage total &rarr; Weka
+<code>total_capacity</code>. Billing: rate type <code>storage</code> bills the
+Cache, <code>backup</code> bills the Project Storage total.</p>
+<p><strong>Where to see it:</strong> <em>Projects &rarr; My Storage</em> lists every
+project you lead or belong to that has Project Storage or a pending request: the
+Project Storage and Cache sizes, the pending change, a monthly estimate at today's
+rates and the project directory path. Its <em>Request Storage</em> button lists the
+projects you can request storage on and opens the request form on that project's
+page.</p>
+</div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h33">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c33"
+                              aria-expanded="false">WekaFS — Cache / Project Storage Capacity Mapping</button>
+                    </h5>
+                  </div>
+                  <div id="c33" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body">
+<p><strong>One WekaFS filesystem per PI.</strong> ColdFront sums the PI's
+projects and provisions the filesystem with <em>replace semantics</em>: the
+FS tracks the summed provisioned values exactly (grows and shrinks; Weka
+itself refuses any shrink below used data, which surfaces as a sync
+error).</p>
+<p><strong>Names and layout (flat, user decision 2026-09-04 — matches mgmt-host
+manual practice):</strong> the filesystem is named after the PI's LDAP uid
+(<code>admin1</code>, <code>orgb-aviralku</code>) and provisioning mkdirs the
+flat <code>${PROJECTS_MOUNT}/&lt;pi&gt;/</code> (default <code>/projects</code>)
+— no <code>orga</code>/<code>orgb</code> tree and no per-<code>&lt;abbrev&gt;</code>
+subdirectory. The dir is chowned <code>&lt;pi&gt;:&lt;pi-group&gt;</code> 770
+<em>only when newly created</em>; an existing dir is never re-chowned, because
+ops sets custom ownership deliberately. Members of a PI whose paid project
+carries provisioned storage get a <code>projects_&lt;pi&gt;</code> symlink in
+their home, reconciled convergently by every <code>sync_ldap</code> pass — an
+approval (and staff <em>Edit Provisioned</em>) dispatches a per-PI sync so the
+links appear on approval day.</p>
+<table class="table table-sm table-bordered">
+  <thead>
+    <tr><th>Portal value</th><th>Weka payload</th><th>Meaning</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Cache (&Sigma; <code>storage_tb</code>)</td>
+      <td><code>ssd_capacity</code></td>
+      <td>flash/SSD share of the filesystem</td>
+    </tr>
+    <tr>
+      <td>Project Storage (&Sigma; <code>backup_tb</code>)</td>
+      <td><code>total_capacity</code></td>
+      <td>TOTAL filesystem size — includes the Cache</td>
+    </tr>
+    <tr>
+      <td>Project Storage &minus; Cache</td>
+      <td>backed by <code>obs_name</code></td>
+      <td>object-store share (staff-internal concept — invisible to PIs)</td>
+    </tr>
+  </tbody>
+</table>
+<p>Weka rule: <code>ssd_capacity &le; total_capacity</code> &mdash; the Cache
+is a slice of the total, not an addition to it. That is why the portal
+enforces <em>Cache &le; Project Storage at PI-level sums</em>, plus the Cache
+cap (<code>WEKAFS_PI_HOT_CAP_TB</code>, default 10&nbsp;TB, per-PI override on
+the user profile). A PI with Cache but no Project Storage total gets an
+all-SSD filesystem sized to the Cache sum (legacy shape).</p>
+<p><strong>Units and guards:</strong> capacities are sent in <em>decimal</em> TB
+(<code>tb_to_bytes</code>), so a 3 TB request reads as exactly 3.00 TB in the
+Weka GUI; the at-target check tolerates 4&nbsp;KiB block rounding. A Cache sum
+larger than the Project Storage sum is clamped down to the total with a WARNING
+(Weka requires <code>ssd_capacity &le; total_capacity</code>). An untiered
+filesystem <em>rejects</em> an explicit <code>ssd_capacity</code>
+(<code>UntieredFilesystemCannotSetSSDCapacity</code>), so the payload omits it
+whenever no object store is attached. Reads tolerate the live API shape:
+<code>GET /fileSystems</code> reports <code>total_budget</code> /
+<code>ssd_budget</code> (not <code>total_capacity</code>), and rows with
+<code>is_removing=true</code> are skipped — a PUT against one 400s.</p>
+<p><strong>Naming history (staff awareness):</strong> until 2026-08-21 the
+portal said "Hot Storage" (= today's Cache) and "Cold Storage" (= today's
+Project Storage total). Field names <code>storage_tb</code>/<code>backup_tb</code>
+and the Weka payload are unchanged — labels only. The object store applies at
+filesystem <em>creation</em> only (<code>WEKAFS_OBS_NAME</code>, or the
+per-affiliation fallback <code>WEKAFS_OBS_NAME_OrgA</code> /
+<code>WEKAFS_OBS_NAME_ORGB</code> when the shared name is blank); attaching
+one to an existing filesystem is a manual <code>weka fs tier obs attach</code>
+(or delete + re-sync).</p>
+<p><strong>Debugging:</strong> set <code>WEKAFS_DEBUG=true</code> in
+<code>wekafs.env</code> and run <code>./start.sh wekafs-sync</code>; every
+API call and provisioning decision is appended as JSON lines under
+<code>${BASE_DATA}/coldfront/log/wekafs/</code> (container path
+<code>/opt/coldfront/log/wekafs</code>). Gotcha: <code>wekafs-sync</code> is
+<em>append-only</em> to <code>.env</code> — changing a key that is already there
+needs a manual edit of <code>.env</code> plus a forced recreate of
+coldfront/qcluster, or the container keeps the old value. Reference:
+<a href="https://docs.weka.io/weka-system-overview/data-storage">Weka data
+lifecycle overview</a>.</p>
+</div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
                   <div class="card-header" id="h11">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1815,6 +1815,87 @@ did not take the request (<code>systemctl status cloack-weka-provision.path</cod
                 
 
                 <div class="card">
+                  <div class="card-header" id="h36">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c36"
+                              aria-expanded="false">Helpdesk Tickets — ColdFront request bridge</button>
+                    </h5>
+                  </div>
+                  <div id="c36" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body">
+<p>Requests that need a staff decision &mdash; plus the PI billing hold, which is a
+notification rather than a request &mdash; open a <strong>helpdesk ticket
+automatically</strong>, through the helpdesk internal API, with the
+<strong>requester as the ticket submitter</strong> (the PI or manager who
+clicked — never the shared <code>Arch@alt.example.edu</code> mailbox). The ticket title
+is the same text the old admin e-mail carried
+(<code>[OrgA] Coldfront New Allocation Request: Pat Ng (pi9) - cluster-x</code>);
+the description names the PI, project, resource, justification, pay IO(s) and
+carries direct links to the review pages. When staff decides in ColdFront, the
+ticket receives a public follow-up and is <em>resolved</em> (or reopened /
+closed) by itself — nothing to do on the helpdesk side.</p>
+<table class="table table-sm table-bordered">
+  <thead>
+    <tr><th>ColdFront event</th><th>Ticket opened</th><th>Resolves when…</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>Request Resource Allocation</td><td>New Allocation Request</td>
+        <td>allocation approved or denied (<em>Resolved</em>); PI resubmits a denied request (<em>Reopened</em>); PI withdraws it (<em>Closed</em>)</td></tr>
+    <tr><td>Allocation change request</td><td>New Allocation Change Request</td>
+        <td>change request approved or denied</td></tr>
+    <tr><td>Allocation renewal</td><td>Allocation Renewed</td>
+        <td>renewal activated or denied</td></tr>
+    <tr><td>User asks to become a PI</td><td>Upgrade Account Request</td>
+        <td>user promoted to PI, or request cleared on Promote Users</td></tr>
+    <tr><td>New non-default project</td><td>New Project Request (IO validation folded in)</td>
+        <td>project activated or denied; "Request changes" posts a comment and keeps it open; reopen after denial reopens it</td></tr>
+    <tr><td>Project Storage request</td><td><code>[Storage/&lt;org&gt;]</code></td>
+        <td>Send to CloudRequests Team posts the approved values (stays open); Mark provisioned posts "ready" and closes it, and closes the CloudRequests team's own ticket (<code>WEKAFS - &lt;affiliation&gt;</code>); denied (<em>Resolved</em>); cancelled by the PI (<em>Closed</em>)</td></tr>
+    <tr><td>IO Number change on Update Project</td><td><code>[IO/&lt;org&gt;]</code> &mdash; or a single <code>[Storage+IO/&lt;org&gt;]</code> ticket when Project Storage and the IO change in the same save</td>
+        <td>staff clears the billing review on Project Reviews</td></tr>
+    <tr><td>PI (or staff) pauses billing on an IO Number</td><td><code>Billing paused on IO Number</code></td>
+        <td>the same IO is resumed (<em>Resolved</em>). This is the only ticket opened straight from a model receiver &mdash; <code>CostCenter.billing_paused</code> has three writers (quick toggle, Edit form, Django Admin) and they all funnel through it. One open ticket per IO; re-pausing after a resume opens a fresh one.</td></tr>
+    <tr><td>Request deletion of an allocation (Allocation Detail)</td><td>Allocation deletion request</td>
+        <td>a superuser deletes the allocation (<em>Resolved</em>). PIs, managers and staff can only
+        <strong>request</strong> deletion; the hard delete (confirmation page, admin log entry) is
+        superuser-only and never offered on the default project's allocation</td></tr>
+    <tr><td>Class Request or Request more students (My Classes)</td><td>Class resources request</td>
+        <td>staff approves (<em>Resolved</em>, accounts created) or denies (<em>Resolved</em>, with the
+        reason); "request changes" posts a comment and keeps it open; withdrawn by the PI closes it.
+        When the course ends a separate "Class ended (teardown due)" ticket is opened</td></tr>
+  </tbody>
+</table>
+<p><strong>Queue:</strong> <code>CLUSTER-X - OrgA</code> or
+<code>CLUSTER-X - ORGB</code> by the requester's affiliation — the same queues
+the <code>Arch@alt.example.edu</code> / <code>ORGB@alt.example.edu</code> mailboxes feed. The
+submitter gets the helpdesk acknowledgement e-mail and can reply on the ticket;
+the queue's <em>new ticket CC</em> list is notified as for any web-form
+ticket.</p>
+<p><strong>Audit trail:</strong> Django Admin &rarr; CLOACK Stack &rarr;
+<em>Helpdesk ticket links</em> lists every ticket ColdFront opened (event,
+target object, ticket number, submitter, <code>resolved_at</code>, and
+<code>last_error</code> when a decision follow-up could not be posted — the row
+stays open and retries on the next matching transition). On the helpdesk,
+Django Admin &rarr; <em>ColdFront ticket references</em> maps the idempotency
+key of each request to its ticket.</p>
+<p><strong>Fallback and switches:</strong> whenever the bridge is off, the
+helpdesk is unreachable, or the requester has no e-mail, ColdFront sends the
+legacy admin e-mail to <code>EMAIL_TICKET_SYSTEM_ADDRESS</code> exactly as
+before — a ticket whose submitter is the shared mailbox therefore means the API
+path failed (check <code>docker logs coldfront | grep "helpdesk bridge"</code>
+and that <code>HELPDESK_INTERNAL_TOKEN</code> is present in both the
+<code>coldfront</code> and <code>helpdesk</code> containers).
+<code>HELPDESK_TICKET_BRIDGE_ENABLED=False</code> in <code>coldfront.env</code>
+reverts to e-mail without a code change;
+<code>HELPDESK_TICKET_BRIDGE_PUBLIC_FOLLOWUPS=False</code> makes the decision
+follow-ups internal notes.</p>
+</div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
                   <div class="card-header" id="h13">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1907,132 +1988,6 @@ docker exec coldfront coldfront sync_job_usage              # &rarr; SlurmAccoun
 
 # Diagnostic side-by-side sreport vs slurmrestd:
 docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0</pre></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h36">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c36"
-                              aria-expanded="false">Helpdesk Tickets — ColdFront request bridge</button>
-                    </h5>
-                  </div>
-                  <div id="c36" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body">
-<p>Requests that need a staff decision &mdash; plus the PI billing hold, which is a
-notification rather than a request &mdash; open a <strong>helpdesk ticket
-automatically</strong>, through the helpdesk internal API, with the
-<strong>requester as the ticket submitter</strong> (the PI or manager who
-clicked — never the shared <code>Arch@alt.example.edu</code> mailbox). The ticket title
-is the same text the old admin e-mail carried
-(<code>[OrgA] Coldfront New Allocation Request: Pat Ng (pi9) - cluster-x</code>);
-the description names the PI, project, resource, justification, pay IO(s) and
-carries direct links to the review pages. When staff decides in ColdFront, the
-ticket receives a public follow-up and is <em>resolved</em> (or reopened /
-closed) by itself — nothing to do on the helpdesk side.</p>
-<table class="table table-sm table-bordered">
-  <thead>
-    <tr><th>ColdFront event</th><th>Ticket opened</th><th>Resolves when…</th></tr>
-  </thead>
-  <tbody>
-    <tr><td>Request Resource Allocation</td><td>New Allocation Request</td>
-        <td>allocation approved or denied (<em>Resolved</em>); PI resubmits a denied request (<em>Reopened</em>); PI withdraws it (<em>Closed</em>)</td></tr>
-    <tr><td>Allocation change request</td><td>New Allocation Change Request</td>
-        <td>change request approved or denied</td></tr>
-    <tr><td>Allocation renewal</td><td>Allocation Renewed</td>
-        <td>renewal activated or denied</td></tr>
-    <tr><td>User asks to become a PI</td><td>Upgrade Account Request</td>
-        <td>user promoted to PI, or request cleared on Promote Users</td></tr>
-    <tr><td>New non-default project</td><td>New Project Request (IO validation folded in)</td>
-        <td>project activated or denied; "Request changes" posts a comment and keeps it open; reopen after denial reopens it</td></tr>
-    <tr><td>Project Storage request</td><td><code>[Storage/&lt;org&gt;]</code></td>
-        <td>Send to CloudRequests Team posts the approved values (stays open); Mark provisioned posts "ready" and closes it, and closes the CloudRequests team's own ticket (<code>WEKAFS - &lt;affiliation&gt;</code>); denied (<em>Resolved</em>); cancelled by the PI (<em>Closed</em>)</td></tr>
-    <tr><td>IO Number change on Update Project</td><td><code>[IO/&lt;org&gt;]</code> &mdash; or a single <code>[Storage+IO/&lt;org&gt;]</code> ticket when Project Storage and the IO change in the same save</td>
-        <td>staff clears the billing review on Project Reviews</td></tr>
-    <tr><td>PI (or staff) pauses billing on an IO Number</td><td><code>Billing paused on IO Number</code></td>
-        <td>the same IO is resumed (<em>Resolved</em>). This is the only ticket opened straight from a model receiver &mdash; <code>CostCenter.billing_paused</code> has three writers (quick toggle, Edit form, Django Admin) and they all funnel through it. One open ticket per IO; re-pausing after a resume opens a fresh one.</td></tr>
-    <tr><td>Request deletion of an allocation (Allocation Detail)</td><td>Allocation deletion request</td>
-        <td>a superuser deletes the allocation (<em>Resolved</em>). PIs, managers and staff can only
-        <strong>request</strong> deletion; the hard delete (confirmation page, admin log entry) is
-        superuser-only and never offered on the default project's allocation</td></tr>
-    <tr><td>Class Request or Request more students (My Classes)</td><td>Class resources request</td>
-        <td>staff approves (<em>Resolved</em>, accounts created) or denies (<em>Resolved</em>, with the
-        reason); "request changes" posts a comment and keeps it open; withdrawn by the PI closes it.
-        When the course ends a separate "Class ended (teardown due)" ticket is opened</td></tr>
-  </tbody>
-</table>
-<p><strong>Queue:</strong> <code>CLUSTER-X - OrgA</code> or
-<code>CLUSTER-X - ORGB</code> by the requester's affiliation — the same queues
-the <code>Arch@alt.example.edu</code> / <code>ORGB@alt.example.edu</code> mailboxes feed. The
-submitter gets the helpdesk acknowledgement e-mail and can reply on the ticket;
-the queue's <em>new ticket CC</em> list is notified as for any web-form
-ticket.</p>
-<p><strong>Audit trail:</strong> Django Admin &rarr; CLOACK Stack &rarr;
-<em>Helpdesk ticket links</em> lists every ticket ColdFront opened (event,
-target object, ticket number, submitter, <code>resolved_at</code>, and
-<code>last_error</code> when a decision follow-up could not be posted — the row
-stays open and retries on the next matching transition). On the helpdesk,
-Django Admin &rarr; <em>ColdFront ticket references</em> maps the idempotency
-key of each request to its ticket.</p>
-<p><strong>Fallback and switches:</strong> whenever the bridge is off, the
-helpdesk is unreachable, or the requester has no e-mail, ColdFront sends the
-legacy admin e-mail to <code>EMAIL_TICKET_SYSTEM_ADDRESS</code> exactly as
-before — a ticket whose submitter is the shared mailbox therefore means the API
-path failed (check <code>docker logs coldfront | grep "helpdesk bridge"</code>
-and that <code>HELPDESK_INTERNAL_TOKEN</code> is present in both the
-<code>coldfront</code> and <code>helpdesk</code> containers).
-<code>HELPDESK_TICKET_BRIDGE_ENABLED=False</code> in <code>coldfront.env</code>
-reverts to e-mail without a code change;
-<code>HELPDESK_TICKET_BRIDGE_PUBLIC_FOLLOWUPS=False</code> makes the decision
-follow-ups internal notes.</p>
-</div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h38">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c38"
-                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
-                    </h5>
-                  </div>
-                  <div id="c38" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
-<h6>From inside the ColdFront container</h6>
-          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
-docker exec coldfront coldfront sync_slurm          # Full Slurm sync
-docker exec coldfront coldfront sync_ldap           # Full LDAP sync
-docker exec coldfront coldfront collect_sacct       # Import job data from sacct
-docker exec slurmctld sinfo -N                      # Node status
-docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
-docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
-docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
-<h6>Slurm Command</h6>
-          <pre class="bg-light p-3 rounded">
-# Set a cap:
-sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
-
-# Remove a cap (unlimited):
-sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
-The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
-            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
-            the limit does <em>not</em> reset usage.
-<h5>How it propagates</h5>
-<pre class="small">PI toggles Pause on the IO
-  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
-      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
-            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
-      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
-            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
-            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
-<p>The 15-minute full sync recomputes the same map for every account.
-<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
-before anything is written.</p>
-<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 
@@ -2183,6 +2138,51 @@ before anything is written.</p>
           <div class="alert alert-info mt-3">
             <strong>Note:</strong> Old tool names (<code>slurmtree</code>, <code>slurmqos</code>, <code>slurmassoc</code>) still work as symlinks to the new short names.
           </div></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h38">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c38"
+                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
+                    </h5>
+                  </div>
+                  <div id="c38" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
+<h6>From inside the ColdFront container</h6>
+          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
+docker exec coldfront coldfront sync_slurm          # Full Slurm sync
+docker exec coldfront coldfront sync_ldap           # Full LDAP sync
+docker exec coldfront coldfront collect_sacct       # Import job data from sacct
+docker exec slurmctld sinfo -N                      # Node status
+docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
+docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
+docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
+<h6>Slurm Command</h6>
+          <pre class="bg-light p-3 rounded">
+# Set a cap:
+sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
+
+# Remove a cap (unlimited):
+sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
+The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
+            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
+            the limit does <em>not</em> reset usage.
+<h5>How it propagates</h5>
+<pre class="small">PI toggles Pause on the IO
+  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
+      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
+            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
+      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
+            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
+            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
+<p>The 15-minute full sync recomputes the same map for every account.
+<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
+before anything is written.</p>
+<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 
@@ -3691,6 +3691,49 @@ filter is for the history of finished jobs below it.</p>
   <li><strong>Jobs</strong> lists an account's running and pending jobs; the chart icon opens the
       jobstats report of a running job. Finished jobs are on the allocation page (Jobs Analyze).</li>
 </ul></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h46">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c46"
+                              aria-expanded="false">TA Role</button>
+                    </h5>
+                  </div>
+                  <div id="c46" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>A <strong>TA</strong> is a person staff promoted on <strong>Admin Tools &rarr; Promote to TA</strong>.
+A TA can request and own classes (<strong>My Classes &rarr; Class Request</strong>, reviewed like a
+PI&rsquo;s) and request AI Inference on them, without being a PI: no default project, no storage, no
+regular projects. A person can also ask for it on <strong>Request Account Upgrade</strong> (choose <strong>TA</strong>): the request shows as <em>Requested</em> on Promote to TA, with a helpdesk ticket; <strong>Make TA</strong> grants it, the &times; button closes it without the role. My Profile shows one <strong>Role</strong> badge, the highest of Superuser, Staff, PI,
+TA, User.</p>
+<p>A <strong>TA manager</strong> is different: the class owner (PI or TA) adds one to a single class on the
+class page. It is not a role; the TA manager resends reset links, requests more students and can request
+AI Inference on that class.</p>
+<table class="table table-sm table-bordered">
+<thead><tr><th></th><th>TA (role)</th><th>TA manager</th></tr></thead>
+<tbody>
+<tr><td>Given by</td><td>staff, on Promote to TA</td><td>the class owner, on the class page</td></tr>
+<tr><td>AI monthly cap of the class</td><td>set by staff (required when approving)</td><td>set by the class PI</td></tr>
+<tr><td>AI per-student limit</td><td>the TA sets it</td><td>the TA manager sets it</td></tr>
+<tr><td>IO of the class and its AI Inference</td><td colspan="2">the class&rsquo;s no-charge IO (5555555555 / 9999999999): tokens are not billed</td></tr>
+</tbody></table>
+<p>The TA&rsquo;s scratch <code>/scratch/&lt;affiliation&gt;/&lt;ta&gt;</code> is created when the first class is approved (shared with the students through <code>scratch_&lt;ta&gt;</code>); a TA manager gets none.</p>
+<p>The TA&rsquo;s scratch <code>/scratch/&lt;affiliation&gt;/&lt;ta&gt;</code> is created when the first class is approved (shared with the students through <code>scratch_&lt;ta&gt;</code>); a TA manager gets none. A class owned by staff or a superuser is never a TA class: no banner, no automatic step, its owner&rsquo;s scratch is never deleted.</p>
+<p><strong>End Date timeline of a TA&rsquo;s class</strong> (<code>ta-class-lifecycle</code>, daily 04:45):</p>
+<ul>
+<li>7 days before the End Date the TA sees a banner on every portal page: back up the scratch, tell the students.</li>
+<li>7 days after the End Date, when the TA owns no other class still running, the role ends: the TA&rsquo;s
+LDAP group and the students&rsquo; scratch links go at the next sync; files stay.</li>
+<li>15 days after the End Date the class&rsquo;s <code>&lt;code&gt;-ext-*</code> student accounts and the class
+are deleted (campus ID accounts never are) and, when the TA owns nothing else, the TA&rsquo;s scratch directory.
+Deleting a TA&rsquo;s last class by hand (Delete Class), or the role ending with no class left, deletes that scratch at once instead. This step runs only while <code>TA_CLASS_TEARDOWN_ENABLED</code> is on; preview it with
+<code>coldfront ta_class_lifecycle</code> (dry run; <code>--yes</code> applies).</li>
+</ul>
+<p>Staff cannot take the role while the TA owns a live class; a promoted TA with no class keeps it until staff
+demote. Every promote, demote and automatic step goes to the Audit Trail.</p></div>
                   </div>
                 </div>
                 

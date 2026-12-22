@@ -202,9 +202,17 @@ Admin Tools → Import Users   (/billing/import-users/)
   user chose), its scavenger allocation, the LDAP PI group and the Slurm
   account. <strong>Demote</strong> (the same toggle, with a confirm dialog) tears all
   of that down again (project archived, allocations expired, bare account
-  and LDAP group removed, shell recomputed; home and scratch kept) and is
-  refused while the PI owns non-archived paid projects. Flipping <code>is_pi</code>
-  in Django Admin does not run the teardown.</li>
+  and LDAP group removed, shell recomputed; home kept) and is refused while
+  the PI owns non-archived paid projects. The scratch
+  <code>/scratch/&lt;affiliation&gt;/&lt;user&gt;</code> is deleted 15 days after the demote by the
+  daily <code>ta-class-lifecycle</code> task, only while <code>TA_CLASS_TEARDOWN_ENABLED</code> is
+  set (the window for the lab to copy files; <code>FORMER_PI_SCRATCH_DAYS</code>
+  changes it). Promoting the user again before then cancels it; it is also
+  kept while they own a class or a project that is not archived. Admin &gt;
+  Former PI scratch lists the dates; deleting a pending row there keeps the
+  scratch. Preview with <code>coldfront ta_class_lifecycle</code> (step <code>pi_scratch</code>).
+  Flipping <code>is_pi</code> in Django Admin does not run the teardown (nor schedule
+  the scratch deletion).</li>
 <li><strong>Import Users</strong> handles CSV imports (new accounts with reset e-mails),
   LDIF migration imports with a duplicate-resolution preview, an
   approved class from a roster (course mode), <strong>Export Users</strong> CSV, and
@@ -355,6 +363,47 @@ Settings), "Cluster <name>", the time of the reading, the Finished jobs dates
 and who printed it; every list open (the top-10 lists and each PI's accounts),
 no menus or forms, Finished jobs on its own page. Press <strong>Show</strong> first to
 include Finished jobs; choose "Save as PDF" as the printer.</p>
+<h3>3f. Make someone a TA (Promote to TA)</h3>
+<pre><code>Admin Tools → Promote to TA  (/user/staff-promote-ta/)
+</code></pre>
+<p>A <strong>TA</strong> can request and own classes (My Classes → Class Request, reviewed
+like a PI's) and request AI Inference on them, without being a PI: no default
+project, no storage, no regular projects. Staff and superusers give or take
+the role; course accounts and system accounts are not listed, and someone
+who never logged in to the portal cannot be made TA yet. My Profile shows
+one <strong>Role</strong> badge, the highest of Superuser, Staff, PI, TA, User.</p>
+<p>A person can also ask for the role on <strong>Request Account Upgrade</strong> (radio
+<strong>PI</strong> or <strong>TA</strong>): the request shows as <em>Requested</em> on Promote to TA (filter
+<em>Requested</em>) with a helpdesk ticket; <strong>Make TA</strong> grants it and resolves the
+ticket, the <strong>×</strong> button closes it without the role.</p>
+<p>A <strong>TA manager</strong> is not this role: the class owner adds one to a single class
+on the class page.</p>
+<ul>
+<li><strong>AI Inference on a class</strong> uses the class's no-charge IO (<code>5555555555</code> /
+  <code>9999999999</code>), so tokens are not billed. The monthly cap of a TA's class is
+  set by staff (required when approving the request); on a PI's class, by the
+  PI. The TA or a TA manager sets per-student limits.</li>
+<li><strong>Timeline of a TA's class</strong>, counted from its End Date (task
+  <code>ta-class-lifecycle</code>, daily 04:45): a banner for the TA from 7 days before;
+  7 days after, the role ends when the TA owns no other running class (LDAP
+  drops the TA's group and the students' scratch links; files stay); 15 days
+  after, the class's <code>&lt;code&gt;-ext-*</code> students, the class and, when the TA owns
+  nothing else, <code>/scratch/&lt;affiliation&gt;/&lt;ta&gt;</code> are deleted. The deletion runs
+  only while <code>TA_CLASS_TEARDOWN_ENABLED</code> is set in the host-local
+  <code>coldfront.env</code>; preview it first with <code>coldfront ta_class_lifecycle</code>
+  (dry run; <code>--yes</code> applies).</li>
+<li>The TA's scratch <code>/scratch/&lt;affiliation&gt;/&lt;ta&gt;</code> is created when the first
+  class is approved (students reach it through <code>scratch_&lt;ta&gt;</code>); a TA manager
+  gets none. Deleting the TA's last class by hand (Delete Class), or the role
+  ending with no class left, deletes that scratch at once (same switch, never
+  for staff or for a PI).</li>
+<li>The class pages (Class Resources Request, the class page, Class Review)
+  name the owner TA or PI. A class owned by staff or a superuser is never a
+  TA class: no banner, no automatic step.</li>
+<li>Demote is refused while the TA owns a live class. A promoted TA with no
+  class keeps the role until you demote. Every change is in the Audit Trail.</li>
+<li>Flyer: <code>docs/classes/ta-role-flow.pdf</code>.</li>
+</ul>
 <h3>4. Reset a stale OTP credential</h3>
 <pre><code>docker exec keycloak bash -c '/opt/keycloak/bin/kcadm.sh ...'
 </code></pre>
