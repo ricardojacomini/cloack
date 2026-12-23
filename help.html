@@ -1121,78 +1121,6 @@ root
                 
 
                 <div class="card">
-                  <div class="card-header" id="h34">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c34"
-                              aria-expanded="false">Per-allocation QoS / DefaultQoS Override</button>
-                    </h5>
-                  </div>
-                  <div id="c34" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body">
-<p>Two attributes on every allocation &mdash; <strong>QoS</strong>
-(the allowed QOS list) and <strong>DefaultQoS</strong> (the single default)
-&mdash; let you pin exactly which Slurm QOS an account may use: to keep a
-group off partitions they shouldn't reach, to grant an elevated GPU tier
-(<code>orga2</code>&nbsp;/&nbsp;<code>orga4</code>), to attach a course account to
-<code>class</code>, or to bind a condo account to its <code>condo_*</code> QOS.
-They live in the <em>Allocation Attributes</em> table on the Allocation Detail
-page and are edited inline by staff as a <strong>select of that cluster's QOS
-names</strong> (blank = &ldquo;&mdash; cluster default &mdash;&rdquo;); PIs see
-them read-only.</p>
-<p><strong>Why this exists:</strong> ColdFront is the source of truth and the
-<code>sync_slurm</code> task re-asserts each account's QOS every 15 minutes, so a
-manual <code>sacctmgr modify ... set defaultqos=</code> is reverted on the next
-pass. Filling these attributes makes the sync <em>enforce</em> your restriction
-instead of reverting it.</p>
-<table class="table table-sm table-bordered">
-  <thead><tr><th>QoS</th><th>DefaultQoS</th><th>Result on the account</th></tr></thead>
-  <tbody>
-    <tr><td><code>orga,scavenger</code></td><td><code>scavenger</code></td>
-        <td>QOS list = orga,scavenger; DefaultQOS = scavenger</td></tr>
-    <tr><td><code>orga,scavenger</code></td><td><em>(blank)</em></td>
-        <td>Default = first of the list (orga)</td></tr>
-    <tr><td><code>orga2</code></td><td><code>orga2</code></td>
-        <td>Elevated tier: the account leaves <code>orga</code> entirely (pins never stack limits across QOS)</td></tr>
-    <tr><td><em>(blank)</em></td><td><code>scavenger</code></td>
-        <td>List locked to [scavenger]</td></tr>
-    <tr><td><em>(both blank)</em></td><td><em>(both blank)</em></td>
-        <td>No override &mdash; the computed cluster default. On a role-driven cluster (cluster-x) that is
-        the account class: <code>scavenger</code> for a default allocation, <code>orga</code>/<code>orgb</code>
-        for a paid one, <code>condo</code> for a credit holder. On a cluster whose QOS rows all have a blank
-        role it is the legacy free/paid list.</td></tr>
-  </tbody>
-</table>
-<p><strong>Rules:</strong> a QOS name must exist on the allocation's cluster.
-The editor is a select of that cluster's <code>SlurmQOS</code> names and the server
-re-validates on save, rejecting any name the cluster does not define (free text is
-offered only as a fallback when no rows resolve; multi-QOS lists are entered through
-Django Admin). DefaultQoS should be one of the QoS values; if it isn't, the sync
-appends it automatically (Slurm requires <code>DefaultQOS &isin; QOS</code>). Saving
-either attribute immediately queues a per-allocation sync &mdash; no manual step. To
-lift the restriction, blank both fields and the account returns to the computed
-cluster default.</p>
-<div class="alert alert-warning">
-  <strong>Retiring a QOS? Migrate the pins first.</strong> A pin is absolute: the sync
-  forces exactly that list onto the account and strips everything else, so deleting or
-  renaming a QOS that is still pinned somewhere leaves those accounts with an
-  <code>InvalidQOS</code> association and every submit rejected. Sweep the
-  <code>QoS</code>/<code>DefaultQoS</code> attributes (and any pending jobs) BEFORE you
-  touch the associations.
-</div>
-<p>A <code>credit_holder</code> allocation with NO pin is the one case that hits the
-role branch's failsafe &mdash; no <code>condo</code> row matches its organization, so
-the sync leaves the account's QOS untouched and logs a WARNING instead of guessing.
-Condo accounts are expected to be pinned.</p>
-<p>Verify on the controller (no <code>-M</code> flag):
-<code>sacctmgr show assoc where account=&lt;acct&gt;
-format=Account,User,QOS,DefaultQOS -P</code>.</p>
-</div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h7">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1314,6 +1242,78 @@ PartitionName=b200 Nodes=gpu-02 State=UP AllowQos=orgb          AllowAccounts=Or
           </div>
 <p><strong>PI GPU cap (MaxTRESPerPI).</strong> <code>MaxTRESPerAccount</code> counts one account, so a PI with three accounts can hold three times its value. Slurm has no MaxTRESPerPI: with <em>PI GPU cap</em> ticked on the cluster (Admin &gt; Slurm Clusters &gt; Slurm Account Defaults, off by default), the sync writes <code>GrpTRES=gres/gpu=N</code> on each PI&#39;s <code>pi-&lt;user&gt;</code> node, which counts every account and user of the PI together. N = the default of the PI&#39;s affiliation: the GPU MaxTRESPerAccount of its paid QOS (<code>orga</code> 16), whatever QOS the PI&#39;s accounts use, so a PI with only the free default account or only a billing account is capped too; an account pinned to a higher tier raises it (<code>orga2</code> 32). An affiliation whose paid QOS sets no GPU count (<code>orgb</code>) has no default. Or the staff override typed in the <strong>MaxTRESPerPI (PI-wide)</strong> row of the Allocation Attributes table (any allocation of the PI; blank = the default, <code>-1</code> = no PI cap). A PI with a condo account is never capped (the cap would also count the purchased GPUs; the condo account keeps its own GrpTRES). MaxTRESPerUser stays: it stops a member of two PIs from adding up both caps. While the switch is on, ColdFront owns <code>gres/gpu</code> on every <code>pi-*</code> node (a value left there by hand is cleared when no cap applies); run <code>coldfront sync_slurm --dry-run</code> before ticking it and read every <code>would set GrpTRES=gres/gpu=</code> line. Running jobs are never stopped; a held job shows <code>AssocGrpGRES</code>. Check with <code>sacctmgr show assoc where account=pi-&lt;user&gt; user= format=Account,GrpTRES</code>.</p>
 <p><strong>Per-member GPU limit (GPUs at once).</strong> On a paid or condo allocation the PI, a project Manager or staff can type, in the <strong>GPUs at once</strong> column of the Users in Allocation table (Allocation Detail), how many GPUs one member may have in use at the same time on that account. The sync writes it as <code>GrpTRES=gres/gpu=N</code> on the member&#39;s own association. Blank = the allocation default (&quot;GrpTRES (per user)&quot; on a condo allocation, otherwise no limit of the member&#39;s own); clearing a number puts the member back on the default and removes the value ColdFront wrote. The page refuses a number above the parent limit: the GPUs purchased for a condo account, otherwise the PI GPU cap; if that limit is lowered later the sync writes the lower value. Only members who have, or had, a value in the column are written: a GrpTRES set by hand on another member is left alone. Check with <code>stree -r pi-&lt;user&gt; --limits --full</code>; preview with <code>coldfront sync_slurm --pi &lt;user&gt; --dry-run</code>. Rows: Admin &gt; Member GPU limits.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h34">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c34"
+                              aria-expanded="false">Per-allocation QoS / DefaultQoS Override</button>
+                    </h5>
+                  </div>
+                  <div id="c34" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body">
+<p>Two attributes on every allocation &mdash; <strong>QoS</strong>
+(the allowed QOS list) and <strong>DefaultQoS</strong> (the single default)
+&mdash; let you pin exactly which Slurm QOS an account may use: to keep a
+group off partitions they shouldn't reach, to grant an elevated GPU tier
+(<code>orga2</code>&nbsp;/&nbsp;<code>orga4</code>), to attach a course account to
+<code>class</code>, or to bind a condo account to its <code>condo_*</code> QOS.
+They live in the <em>Allocation Attributes</em> table on the Allocation Detail
+page and are edited inline by staff as a <strong>select of that cluster's QOS
+names</strong> (blank = &ldquo;&mdash; cluster default &mdash;&rdquo;); PIs see
+them read-only.</p>
+<p><strong>Why this exists:</strong> ColdFront is the source of truth and the
+<code>sync_slurm</code> task re-asserts each account's QOS every 15 minutes, so a
+manual <code>sacctmgr modify ... set defaultqos=</code> is reverted on the next
+pass. Filling these attributes makes the sync <em>enforce</em> your restriction
+instead of reverting it.</p>
+<table class="table table-sm table-bordered">
+  <thead><tr><th>QoS</th><th>DefaultQoS</th><th>Result on the account</th></tr></thead>
+  <tbody>
+    <tr><td><code>orga,scavenger</code></td><td><code>scavenger</code></td>
+        <td>QOS list = orga,scavenger; DefaultQOS = scavenger</td></tr>
+    <tr><td><code>orga,scavenger</code></td><td><em>(blank)</em></td>
+        <td>Default = first of the list (orga)</td></tr>
+    <tr><td><code>orga2</code></td><td><code>orga2</code></td>
+        <td>Elevated tier: the account leaves <code>orga</code> entirely (pins never stack limits across QOS)</td></tr>
+    <tr><td><em>(blank)</em></td><td><code>scavenger</code></td>
+        <td>List locked to [scavenger]</td></tr>
+    <tr><td><em>(both blank)</em></td><td><em>(both blank)</em></td>
+        <td>No override &mdash; the computed cluster default. On a role-driven cluster (cluster-x) that is
+        the account class: <code>scavenger</code> for a default allocation, <code>orga</code>/<code>orgb</code>
+        for a paid one, <code>condo</code> for a credit holder. On a cluster whose QOS rows all have a blank
+        role it is the legacy free/paid list.</td></tr>
+  </tbody>
+</table>
+<p><strong>Rules:</strong> a QOS name must exist on the allocation's cluster.
+The editor is a select of that cluster's <code>SlurmQOS</code> names and the server
+re-validates on save, rejecting any name the cluster does not define (free text is
+offered only as a fallback when no rows resolve; multi-QOS lists are entered through
+Django Admin). DefaultQoS should be one of the QoS values; if it isn't, the sync
+appends it automatically (Slurm requires <code>DefaultQOS &isin; QOS</code>). Saving
+either attribute immediately queues a per-allocation sync &mdash; no manual step. To
+lift the restriction, blank both fields and the account returns to the computed
+cluster default.</p>
+<div class="alert alert-warning">
+  <strong>Retiring a QOS? Migrate the pins first.</strong> A pin is absolute: the sync
+  forces exactly that list onto the account and strips everything else, so deleting or
+  renaming a QOS that is still pinned somewhere leaves those accounts with an
+  <code>InvalidQOS</code> association and every submit rejected. Sweep the
+  <code>QoS</code>/<code>DefaultQoS</code> attributes (and any pending jobs) BEFORE you
+  touch the associations.
+</div>
+<p>A <code>credit_holder</code> allocation with NO pin is the one case that hits the
+role branch's failsafe &mdash; no <code>condo</code> row matches its organization, so
+the sync leaves the account's QOS untouched and logs a WARNING instead of guessing.
+Condo accounts are expected to be pinned.</p>
+<p>Verify on the controller (no <code>-M</code> flag):
+<code>sacctmgr show assoc where account=&lt;acct&gt;
+format=Account,User,QOS,DefaultQOS -P</code>.</p>
+</div>
                   </div>
                 </div>
                 
@@ -1815,6 +1815,108 @@ lifecycle overview</a>.</p>
                 
 
                 <div class="card">
+                  <div class="card-header" id="h13">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c13"
+                              aria-expanded="false">Scheduled Tasks (django-q)</button>
+                    </h5>
+                  </div>
+                  <div id="c13" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><table class="table table-sm table-bordered">
+            <thead class="thead-light">
+              <tr><th>Task</th><th>Schedule</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>sync_ldap_all</code></td><td>Daily 2 AM</td><td>ColdFront &rarr; LDAP (users, groups, home dirs, scratch symlinks)</td></tr>
+              <tr><td><code>sync_slurm_all</code></td><td>Every 15 min</td><td>ColdFront &rarr; Slurm (accounts, users, QOS, hierarchy). Safety net behind real-time signals. REST-first via slurmrestd; CLI fallback only on docker clusters / <code>REQUIRE_SLURM_CLI=True</code>.</td></tr>
+              <tr><td><code>collect_sacct_task</code> (shallow)</td><td>Every 15 min</td><td>Slurm &rarr; <code>SlurmJob</code> table, <strong>1-day</strong> lookback, <code>use_cli=True</code> <em>by design</em>: <code>sacct</code> streams from slurmdbd instead of building the huge REST response that cgroup-killed slurmrestd on whale days.</td></tr>
+              <tr><td><code>collect_sacct_task</code> (deep)</td><td>Daily 02:45</td><td>Same import over a <strong>7-day</strong> window via REST <code>/slurmdb/{v}/jobs</code> (chunked per day) &mdash; heals late accounting updates that the shallow pass has already aged out.</td></tr>
+              <tr><td><code>check_and_run_core_hours_reset</code></td><td>Daily 1 AM</td><td>Zeroes the <strong>ColdFront</strong> Core / Accelerator Usage gauges and <code>SlurmUserUsageSnapshot</code> rows when the scheduled date is reached (global <code>CoreHoursResetSettings</code> plus per-allocation <code>Next Reset</code> overrides). It <strong>never touches Slurm</strong> &mdash; association <code>RawUsage</code> is cleared by the controller's own <code>PriorityUsageResetPeriod</code>, which is <code>MONTHLY</code> on cluster-x since 2026-09-21. Keep the reset period on <strong>Monthly</strong> or the gauge and the enforcement drift apart.</td></tr>
+
+              <tr><td><code>sync_bare_metal_topology</code></td><td>Every 10 min</td><td>Reverse import: nodes / partitions / QOS from each <strong>bare-metal</strong> cluster's slurmrestd into ColdFront (<code>import_slurm_cluster --update</code>). Container clusters are skipped &mdash; their topology flows the other way (ColdFront &rarr; <code>slurm.conf</code>).</td></tr>
+              <tr><td><code>sync_totp_status_task</code></td><td>Every 30 min</td><td>Refresh <code>UserProfile.totp_enrolled</code> from the Keycloak admin REST API &mdash; drives the enrolment banner for OrgB / <code>ext-*</code> users. campus ID users are skipped (MFA comes from Entra).</td></tr>
+              <tr><td><code>refresh_slurm_jwt_task</code></td><td>Every 6 h (:17)</td><td>Regenerate the slurmrestd JWT (30-day lifespan) into <code>/etc/slurm/slurm_jwt.token</code>. Without it every REST write silently degrades to the <code>sacctmgr</code> CLI and trips the fallback WARN threshold.</td></tr>
+              <tr><td><code>renew_service_api_tokens</code></td><td>Daily 3 AM</td><td>Slide the <code>created</code> date of the service DRF tokens in <code>API_TOKEN_SERVICE_USERS</code> (default <code>coldfront</code> &mdash; the account the helpdesk authenticates as) so the 30-day <code>API_TOKEN_TTL_DAYS</code> never expires the SAME key.</td></tr>
+              <tr><td><code>converge_keycloak_federation_task</code></td><td>Hourly</td><td>Convert broker-local campus ID Keycloak rows (realm <code>orga</code>) onto LDAP federation. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>KEYCLOAK_FEDERATION_CONVERGE_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>, not restart).</td></tr>
+              <tr><td><code>refresh_rates_lua_task</code></td><td>Hourly</td><td>Re-renders <code>rates.lua</code> for every active cluster whose configuration ColdFront manages (<code>manage_config=True</code>, a container or shared-core controller reading the staged directory, <code>slurm.conf</code> already staged), so an effective-date rollover such as January&nbsp;1 or a rate data migration reaches the file without a save; the BillingRate / SlurmPartition save signals stay the immediate path. Writes only when the bytes change. Slurm then takes the new files in on the next job, with no <code>scontrol reconfigure</code> and no controller restart: ColdFront moves the modification time of <code>job_submit.lua</code>, the plugin reloads that script on the next submit, and the script reads <code>rates.lua</code> and <code>qos_config.lua</code> when it loads. <code>cli_filter.lua</code> reads them on every submit. Every cluster a CLOACK controller reads is written, <code>manage_config</code> or not (only <code>slurm.conf</code> stays with the operator when it is off): the same pass writes <code>qos_config.lua</code> and copies <code>cli_filter.lua</code> and <code>job_submit.lua</code> from the repo, each only when it differs. A coldfront restart runs it at boot and <code>coldfront refresh_cluster_lua [--cluster NAME] [--dry-run]</code> on demand (after a <code>git merge</code>); a configless login node still needs <code>systemctl restart sackd</code> before it uses a new <code>cli_filter.lua</code>. <code>RATES_LUA_EXCLUDE_PARTITIONS</code> (fnmatch patterns) leaves partitions out of <code>rates.lua</code>. <code>BILLING_RATE_LUA_AUTO_EXPORT=False</code> turns this task and the signals off.</td></tr>
+              <tr><td><code>reconcile_overdue_io_pauses</code></td><td>Daily 04:15</td><td>Applies the overdue-invoice rule once the grace window has elapsed (<code>SiteConfiguration.overdue_pause_window</code>: quarterly by default, monthly, or none): every Pay IO of an allocation with an <em>Overdue</em> billing period is paused with <code>pause_reason='overdue'</code>, and the pause is lifted when no period the IO funds is still Overdue. A status change on a period reconciles at once; this task only applies the date crossing.</td></tr>
+              <tr><td><code>flag_ended_classes</code></td><td>Daily 04:30</td><td>Marks class requests whose course end date has passed as <em>Ended</em> and opens one teardown ticket per class. Never deletes anything: student accounts go only through <strong>Delete Class</strong> on the class page.</td></tr>
+              <tr><td><code>collect_cluster_observatory</code></td><td>Every minute</td><td>Cluster Observatory: reads slurmrestd <code>/nodes</code> and <code>/jobs</code> of each active cluster (<code>/shares</code> every 15 minutes) and stores the reading the Observatory page and the Job Usage Metrics card show, a history point every 5 minutes and the GPU job starts for queue speed. A per-cluster lock skips a reading while the previous one runs; a failed reading is kept on the page and logged once, never a FAILED task. Successful runs are left out of the hourly audit catch-up. <strong>Always scheduled, inert outside dev</strong>: returns <code>SKIP</code> until <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (host-local <code>coldfront.env</code>, recreate qcluster); check the cost first with <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code>.</td></tr>
+              <tr><td><code>ai_gateway_watch_task</code></td><td>Hourly</td><td>Renews the Slurm token the AI gateway submits the model jobs with when it is due (minted for the <strong>Gateway Slurm user</strong>), and e-mails what keeps models from running: renewal failed, token expiring, provisioner not reconciling, a launched model the gateway paused (see AI Models: Gateway Watch). Never retries a model and never changes the user the jobs run as. Returns <code>SKIP</code> until <strong>Gateway watch enabled</strong> is ticked; run it now with <code>coldfront ai_gateway_watch</code> (<code>--dry-run</code>, <code>--renew-now</code>, <code>--switch-user</code>).</td></tr>
+              <tr><td><code>ai_model_pipeline_task</code></td><td>Every 1 min</td><td>Follows the first job of each AI model being deployed (health, one test call, e-mail to the requester) and starts a stopped model a call tried to reach when <strong>Start a stopped model on the first call</strong> is ticked (see AI Models: Automatic Deploy and Start). Returns <code>SKIP</code> until the gateway administration address and token are set; run it now with <code>coldfront ai_model_pipeline</code>.</td></tr>
+              <tr><td><code>ai_model_idle_stop_task</code></td><td>Every 15 min</td><td>Stops a running AI model the gateway launches after its <strong>Stop after idle (minutes)</strong> without a call (default 240, blank = always on; Admin &gt; AI models) and refreshes each model&#39;s state shown on the AI Inference page, where users press <strong>Start</strong> to bring a stopped model back (see AI Models: Stop When Idle). Returns <code>SKIP</code> until the gateway administration address and token are set; run it now with <code>coldfront ai_model_power</code> (<code>--dry-run</code>).</td></tr>
+              <tr><td><code>push_ai_prices_task</code></td><td>Hourly, and after every save or delete of an AI rate</td><td>Writes each AI model&rsquo;s prices from <strong>Billing Rates</strong> to the gateway (the rates in effect today; only where they differ; read back). The gateway charges each request at those prices and Compute Billing sums that cost (see AI Inference Billing). Returns <code>SKIP</code> until the gateway administration address and token are set in <strong>Admin &gt; AI Inference settings</strong>; run it now with the action on that page or <code>coldfront push_ai_prices</code> (<code>--dry-run</code>).</td></tr>
+              <tr><td><code>import_ai_usage_task</code></td><td>Hourly</td><td>Imports <strong>AI Inference</strong> token usage from the gateway: per user and model, today and the two days before, on the local day each request ended, platform failures left out (see AI Inference Billing). Compute Billing prices it. Returns <code>SKIP</code> until the gateway administration address and token are set in <strong>Admin &gt; AI Inference settings</strong>; run it now with the action on that page or <code>coldfront import_ai_usage</code> (<code>--dry-run</code>, <code>--since</code>).</td></tr>
+              <tr><td><code>sync_ai_gateway_task</code></td><td>Every 15 min</td><td>Writes what the portal holds about <strong>AI Inference</strong> to the AI gateway: one group per AI Inference with its Monthly Token Cap and allowed models, and one key per listed user with the user&#39;s Tokens per month. An AI Inference that is not active, whose access is held (IO paused or inactive, End Date passed) or that has no model left has its group suspended; a removed or inactive user has the key disabled. Only differences are written, and nothing is created for an AI Inference that was never active. The same write runs right after each change on an AI Inference page. Users never see the gateway keys: they call with the REST API Token of My Profile, and the edge asks ColdFront which key the call gets. The gateway administration address and token are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until they are. Run it now with the action on that Admin page or <code>coldfront sync_ai_gateway</code> (<code>--dry-run</code> shows what would change).</td></tr>
+              <tr><td><code>sync_ai_models_task</code></td><td>Hourly</td><td>Copies the list of models the AI gateway serves into <strong>Admin &gt; AI models</strong>, so nobody types the catalog: a model the gateway lists and the catalog lacks is created, one it no longer lists stops being offered (<em>Gateway listed</em> unticked), one that comes back is listed again. It never changes the <em>Is active</em> box, the type, the visibility or the owner of an existing model. A new model takes type and visibility from the model request with that API name; without one it is public. The gateway address and key are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until a key is stored there, and changes nothing when the gateway cannot be read or lists no model. Run it now with the action on that Admin page or with <code>coldfront sync_ai_models</code> (<code>--dry-run</code> shows what would change).</td></tr>
+              <tr><td><code>ldap_id_sentinel_task</code></td><td>Hourly</td><td>Looks for two LDAP accounts that share a <code>uidNumber</code> and two groups that share a <code>gidNumber</code> (an account&#39;s primary gid is shared by design and not compared). Read-only: it never repairs. E-mails the addresses in <code>LDAP_ID_SENTINEL_EMAILS</code> (host-local <code>coldfront.env</code>, comma list; empty = an ERROR log line only) at once for a new number or holder, then every <code>LDAP_ID_SENTINEL_REMIND_HOURS</code> (default 12) while the same list stays; there is no all-clear e-mail. The e-mail names the repair: <code>coldfront fix_duplicate_uids</code> (dry run, then <code>--yes</code>) for accounts, <code>coldfront repair_ldap_gids --dry-run</code> for groups. Returns <code>SKIP</code> after <code>LDAP_ID_SENTINEL_UNTIL</code> (default 2027-06-10). Preview with <code>coldfront ldap_id_sentinel</code>; <code>--test-email</code> proves delivery. env_file change &rArr; coldfront and qcluster <em>recreate</em>.</td></tr>
+              <tr><td><code>notify_login_lockouts_task</code></td><td>Every 5 min</td><td>E-mails a person whose Keycloak login was locked by brute-force detection at least <code>LOGIN_LOCKOUT_NOTIFY_THRESHOLD</code> times (default 3) in the last <code>LOGIN_LOCKOUT_NOTIFY_WINDOW_MINUTES</code> (default 60), at most once per <code>LOGIN_LOCKOUT_NOTIFY_REPEAT_HOURS</code> (default 24) and at most <code>LOGIN_LOCKOUT_NOTIFY_MAX_PER_RUN</code> e-mails per run. Keycloak answers <em>Invalid user credentials</em> before and after a lockout, so without it the person never learns why they cannot sign in. E-mail only, no ticket: Reply-To is the helpdesk intake of their affiliation, so a reply opens one. Reads the realms&#39; <code>USER_DISABLED_BY_TEMPORARY_LOCKOUT</code> events, so login events must be on. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>LOGIN_LOCKOUT_NOTIFY_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>). Preview with <code>coldfront notify_login_lockouts</code>; what was sent is under Admin &gt; Login lockout notices.</td></tr>
+              <tr><td><code>rotate_admin_log_task</code></td><td>Monthly</td><td>Archive-then-purge <code>django_admin_log</code>: rows older than <code>CLOACK_AUDIT_RETENTION_MONTHS</code> (default 12) are exported as gzip JSONL under <code>CLOACK_AUDIT_ARCHIVE_DIR</code>, then deleted.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="alert alert-info">
+            <strong>Removed Phase 2:</strong> the 5-minute
+            <code>sync_weekly_cap_usage</code> poll is gone. Weekly-cap
+            spend is now served live by
+            <code>GET /api/v1/allocations/&lt;pk&gt;/weekly-usage/</code>
+            and rendered client-side on the allocation detail page.
+            Nothing is cached in the database (the old <code>Weekly Cap Usage ($)</code> attribute was removed).
+          </div>
+
+          <div class="alert alert-warning">
+            <strong>&ldquo;Weekly&rdquo; is the field name, not the window.</strong>
+            The spend cap and the per-allocation core / GPU-hour budgets are all
+            checked against the ONE association usage counter that slurmctld
+            clears on <code>PriorityUsageResetPeriod</code>. cluster-x runs
+            <code>MONTHLY</code> (since 2026-09-21, matching the one-month
+            billing period), so a <code>Weekly Cap ($)</code> value is enforced
+            <strong>per month</strong> there and the hour budgets are monthly
+            quotas &mdash; Slurm has no per-TRES reset period. The
+            Sunday&nbsp;00:00 week boundary in
+            <code>billing_queries.week_start_date</code> only matches a cluster
+            still configured <code>WEEKLY</code>.
+          </div>
+
+          <div class="alert alert-warning">
+            <strong>NOT on the schedule:</strong> Billing computation
+            (<code>AllocationBilling</code> and <code>SlurmAccountUsagePeriod</code>
+            rows) is <strong>manual only</strong>. New billing rows appear only
+            when staff presses <strong>Compute Billing</strong> on
+            <code>/billing/report/</code>, or via the CLI below. The 15-min
+            <code>sync_slurm_all</code> task never writes to the billing ledger.
+            Rationale: staff asked for a predictable, explicit compute action so
+            the report never gains new rows on its own.
+          </div>
+
+          <div class="alert alert-info">
+            <strong>Audit Trail:</strong> Every task uses <code>hook=TASK_HOOK</code>
+            which creates a Django Admin <code>LogEntry</code> on completion.
+            View in <strong>Admin &gt; Administration &gt; Log entries</strong>.
+            REST vs CLI counters per operation live in
+            <strong>Admin &gt; Slurm Sync Metrics</strong>.
+          </div>
+
+          <h6>Manual Task Execution</h6>
+          <pre class="bg-light p-3 rounded">
+# Inside the coldfront container (note: use `coldfront`, not manage.py):
+docker exec coldfront coldfront sync_ldap             # LDAP sync
+docker exec coldfront coldfront sync_slurm            # Slurm sync (REST-first)
+docker exec coldfront coldfront collect_sacct         # Import jobs from slurmrestd
+docker exec coldfront coldfront collect_sacct --use-cli  # Force sacct CLI
+
+# Billing computation (manual only, matches UI button):
+docker exec coldfront coldfront recalculate_billing --all   # &rarr; AllocationBilling rows
+docker exec coldfront coldfront sync_job_usage              # &rarr; SlurmAccountUsagePeriod rows
+
+# Diagnostic side-by-side sreport vs slurmrestd:
+docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0</pre></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
                   <div class="card-header" id="h36">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -1891,103 +1993,6 @@ reverts to e-mail without a code change;
 <code>HELPDESK_TICKET_BRIDGE_PUBLIC_FOLLOWUPS=False</code> makes the decision
 follow-ups internal notes.</p>
 </div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
-                  <div class="card-header" id="h13">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c13"
-                              aria-expanded="false">Scheduled Tasks (django-q)</button>
-                    </h5>
-                  </div>
-                  <div id="c13" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><table class="table table-sm table-bordered">
-            <thead class="thead-light">
-              <tr><th>Task</th><th>Schedule</th><th>Purpose</th></tr>
-            </thead>
-            <tbody>
-              <tr><td><code>sync_ldap_all</code></td><td>Daily 2 AM</td><td>ColdFront &rarr; LDAP (users, groups, home dirs, scratch symlinks)</td></tr>
-              <tr><td><code>sync_slurm_all</code></td><td>Every 15 min</td><td>ColdFront &rarr; Slurm (accounts, users, QOS, hierarchy). Safety net behind real-time signals. REST-first via slurmrestd; CLI fallback only on docker clusters / <code>REQUIRE_SLURM_CLI=True</code>.</td></tr>
-              <tr><td><code>collect_sacct_task</code> (shallow)</td><td>Every 15 min</td><td>Slurm &rarr; <code>SlurmJob</code> table, <strong>1-day</strong> lookback, <code>use_cli=True</code> <em>by design</em>: <code>sacct</code> streams from slurmdbd instead of building the huge REST response that cgroup-killed slurmrestd on whale days.</td></tr>
-              <tr><td><code>collect_sacct_task</code> (deep)</td><td>Daily 02:45</td><td>Same import over a <strong>7-day</strong> window via REST <code>/slurmdb/{v}/jobs</code> (chunked per day) &mdash; heals late accounting updates that the shallow pass has already aged out.</td></tr>
-              <tr><td><code>check_and_run_core_hours_reset</code></td><td>Daily 1 AM</td><td>Zeroes the <strong>ColdFront</strong> Core / Accelerator Usage gauges and <code>SlurmUserUsageSnapshot</code> rows when the scheduled date is reached (global <code>CoreHoursResetSettings</code> plus per-allocation <code>Next Reset</code> overrides). It <strong>never touches Slurm</strong> &mdash; association <code>RawUsage</code> is cleared by the controller's own <code>PriorityUsageResetPeriod</code>, which is <code>MONTHLY</code> on cluster-x since 2026-09-21. Keep the reset period on <strong>Monthly</strong> or the gauge and the enforcement drift apart.</td></tr>
-
-              <tr><td><code>sync_bare_metal_topology</code></td><td>Every 10 min</td><td>Reverse import: nodes / partitions / QOS from each <strong>bare-metal</strong> cluster's slurmrestd into ColdFront (<code>import_slurm_cluster --update</code>). Container clusters are skipped &mdash; their topology flows the other way (ColdFront &rarr; <code>slurm.conf</code>).</td></tr>
-              <tr><td><code>sync_totp_status_task</code></td><td>Every 30 min</td><td>Refresh <code>UserProfile.totp_enrolled</code> from the Keycloak admin REST API &mdash; drives the enrolment banner for OrgB / <code>ext-*</code> users. campus ID users are skipped (MFA comes from Entra).</td></tr>
-              <tr><td><code>refresh_slurm_jwt_task</code></td><td>Every 6 h (:17)</td><td>Regenerate the slurmrestd JWT (30-day lifespan) into <code>/etc/slurm/slurm_jwt.token</code>. Without it every REST write silently degrades to the <code>sacctmgr</code> CLI and trips the fallback WARN threshold.</td></tr>
-              <tr><td><code>renew_service_api_tokens</code></td><td>Daily 3 AM</td><td>Slide the <code>created</code> date of the service DRF tokens in <code>API_TOKEN_SERVICE_USERS</code> (default <code>coldfront</code> &mdash; the account the helpdesk authenticates as) so the 30-day <code>API_TOKEN_TTL_DAYS</code> never expires the SAME key.</td></tr>
-              <tr><td><code>converge_keycloak_federation_task</code></td><td>Hourly</td><td>Convert broker-local campus ID Keycloak rows (realm <code>orga</code>) onto LDAP federation. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>KEYCLOAK_FEDERATION_CONVERGE_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>, not restart).</td></tr>
-              <tr><td><code>refresh_rates_lua_task</code></td><td>Hourly</td><td>Re-renders <code>rates.lua</code> for every active cluster whose configuration ColdFront manages (<code>manage_config=True</code>, a container or shared-core controller reading the staged directory, <code>slurm.conf</code> already staged), so an effective-date rollover such as January&nbsp;1 or a rate data migration reaches the file without a save; the BillingRate / SlurmPartition save signals stay the immediate path. Writes only when the bytes change. Slurm then takes the new files in on the next job, with no <code>scontrol reconfigure</code> and no controller restart: ColdFront moves the modification time of <code>job_submit.lua</code>, the plugin reloads that script on the next submit, and the script reads <code>rates.lua</code> and <code>qos_config.lua</code> when it loads. <code>cli_filter.lua</code> reads them on every submit. Every cluster a CLOACK controller reads is written, <code>manage_config</code> or not (only <code>slurm.conf</code> stays with the operator when it is off): the same pass writes <code>qos_config.lua</code> and copies <code>cli_filter.lua</code> and <code>job_submit.lua</code> from the repo, each only when it differs. A coldfront restart runs it at boot and <code>coldfront refresh_cluster_lua [--cluster NAME] [--dry-run]</code> on demand (after a <code>git merge</code>); a configless login node still needs <code>systemctl restart sackd</code> before it uses a new <code>cli_filter.lua</code>. <code>RATES_LUA_EXCLUDE_PARTITIONS</code> (fnmatch patterns) leaves partitions out of <code>rates.lua</code>. <code>BILLING_RATE_LUA_AUTO_EXPORT=False</code> turns this task and the signals off.</td></tr>
-              <tr><td><code>reconcile_overdue_io_pauses</code></td><td>Daily 04:15</td><td>Applies the overdue-invoice rule once the grace window has elapsed (<code>SiteConfiguration.overdue_pause_window</code>: quarterly by default, monthly, or none): every Pay IO of an allocation with an <em>Overdue</em> billing period is paused with <code>pause_reason='overdue'</code>, and the pause is lifted when no period the IO funds is still Overdue. A status change on a period reconciles at once; this task only applies the date crossing.</td></tr>
-              <tr><td><code>flag_ended_classes</code></td><td>Daily 04:30</td><td>Marks class requests whose course end date has passed as <em>Ended</em> and opens one teardown ticket per class. Never deletes anything: student accounts go only through <strong>Delete Class</strong> on the class page.</td></tr>
-              <tr><td><code>collect_cluster_observatory</code></td><td>Every minute</td><td>Cluster Observatory: reads slurmrestd <code>/nodes</code> and <code>/jobs</code> of each active cluster (<code>/shares</code> every 15 minutes) and stores the reading the Observatory page and the Job Usage Metrics card show, a history point every 5 minutes and the GPU job starts for queue speed. A per-cluster lock skips a reading while the previous one runs; a failed reading is kept on the page and logged once, never a FAILED task. Successful runs are left out of the hourly audit catch-up. <strong>Always scheduled, inert outside dev</strong>: returns <code>SKIP</code> until <code>CLUSTER_OBSERVATORY_ENABLED=True</code> (host-local <code>coldfront.env</code>, recreate qcluster); check the cost first with <code>coldfront observatory_probe --cluster &lt;name&gt; --build</code>.</td></tr>
-              <tr><td><code>sync_ai_gateway_task</code></td><td>Every 15 min</td><td>Writes what the portal holds about <strong>AI Inference</strong> to the AI gateway: one group per AI Inference with its Monthly Token Cap and allowed models, and one key per listed user with the user&#39;s Tokens per month. An AI Inference that is not active, whose access is held (IO paused or inactive, End Date passed) or that has no model left has its group suspended; a removed or inactive user has the key disabled. Only differences are written, and nothing is created for an AI Inference that was never active. The same write runs right after each change on an AI Inference page. Users never see the gateway keys: they call with the REST API Token of My Profile, and the edge asks ColdFront which key the call gets. The gateway administration address and token are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until they are. Run it now with the action on that Admin page or <code>coldfront sync_ai_gateway</code> (<code>--dry-run</code> shows what would change).</td></tr>
-              <tr><td><code>sync_ai_models_task</code></td><td>Hourly</td><td>Copies the list of models the AI gateway serves into <strong>Admin &gt; AI models</strong>, so nobody types the catalog: a model the gateway lists and the catalog lacks is created, one it no longer lists stops being offered (<em>Gateway listed</em> unticked), one that comes back is listed again. It never changes the <em>Is active</em> box, the type, the visibility or the owner of an existing model. A new model takes type and visibility from the model request with that API name; without one it is public. The gateway address and key are set in <strong>Admin &gt; AI Inference settings</strong>; the task returns <code>SKIP</code> until a key is stored there, and changes nothing when the gateway cannot be read or lists no model. Run it now with the action on that Admin page or with <code>coldfront sync_ai_models</code> (<code>--dry-run</code> shows what would change).</td></tr>
-              <tr><td><code>ldap_id_sentinel_task</code></td><td>Hourly</td><td>Looks for two LDAP accounts that share a <code>uidNumber</code> and two groups that share a <code>gidNumber</code> (an account&#39;s primary gid is shared by design and not compared). Read-only: it never repairs. E-mails the addresses in <code>LDAP_ID_SENTINEL_EMAILS</code> (host-local <code>coldfront.env</code>, comma list; empty = an ERROR log line only) at once for a new number or holder, then every <code>LDAP_ID_SENTINEL_REMIND_HOURS</code> (default 12) while the same list stays; there is no all-clear e-mail. The e-mail names the repair: <code>coldfront fix_duplicate_uids</code> (dry run, then <code>--yes</code>) for accounts, <code>coldfront repair_ldap_gids --dry-run</code> for groups. Returns <code>SKIP</code> after <code>LDAP_ID_SENTINEL_UNTIL</code> (default 2027-06-10). Preview with <code>coldfront ldap_id_sentinel</code>; <code>--test-email</code> proves delivery. env_file change &rArr; coldfront and qcluster <em>recreate</em>.</td></tr>
-              <tr><td><code>notify_login_lockouts_task</code></td><td>Every 5 min</td><td>E-mails a person whose Keycloak login was locked by brute-force detection at least <code>LOGIN_LOCKOUT_NOTIFY_THRESHOLD</code> times (default 3) in the last <code>LOGIN_LOCKOUT_NOTIFY_WINDOW_MINUTES</code> (default 60), at most once per <code>LOGIN_LOCKOUT_NOTIFY_REPEAT_HOURS</code> (default 24) and at most <code>LOGIN_LOCKOUT_NOTIFY_MAX_PER_RUN</code> e-mails per run. Keycloak answers <em>Invalid user credentials</em> before and after a lockout, so without it the person never learns why they cannot sign in. E-mail only, no ticket: Reply-To is the helpdesk intake of their affiliation, so a reply opens one. Reads the realms&#39; <code>USER_DISABLED_BY_TEMPORARY_LOCKOUT</code> events, so login events must be on. <strong>Always scheduled, inert by default</strong>: returns <code>SKIP</code> unless <code>LOGIN_LOCKOUT_NOTIFY_ENABLED=True</code> in the host-local <code>coldfront.env</code> (env_file &rArr; qcluster <em>recreate</em>). Preview with <code>coldfront notify_login_lockouts</code>; what was sent is under Admin &gt; Login lockout notices.</td></tr>
-              <tr><td><code>rotate_admin_log_task</code></td><td>Monthly</td><td>Archive-then-purge <code>django_admin_log</code>: rows older than <code>CLOACK_AUDIT_RETENTION_MONTHS</code> (default 12) are exported as gzip JSONL under <code>CLOACK_AUDIT_ARCHIVE_DIR</code>, then deleted.</td></tr>
-            </tbody>
-          </table>
-
-          <div class="alert alert-info">
-            <strong>Removed Phase 2:</strong> the 5-minute
-            <code>sync_weekly_cap_usage</code> poll is gone. Weekly-cap
-            spend is now served live by
-            <code>GET /api/v1/allocations/&lt;pk&gt;/weekly-usage/</code>
-            and rendered client-side on the allocation detail page.
-            Nothing is cached in the database (the old <code>Weekly Cap Usage ($)</code> attribute was removed).
-          </div>
-
-          <div class="alert alert-warning">
-            <strong>&ldquo;Weekly&rdquo; is the field name, not the window.</strong>
-            The spend cap and the per-allocation core / GPU-hour budgets are all
-            checked against the ONE association usage counter that slurmctld
-            clears on <code>PriorityUsageResetPeriod</code>. cluster-x runs
-            <code>MONTHLY</code> (since 2026-09-21, matching the one-month
-            billing period), so a <code>Weekly Cap ($)</code> value is enforced
-            <strong>per month</strong> there and the hour budgets are monthly
-            quotas &mdash; Slurm has no per-TRES reset period. The
-            Sunday&nbsp;00:00 week boundary in
-            <code>billing_queries.week_start_date</code> only matches a cluster
-            still configured <code>WEEKLY</code>.
-          </div>
-
-          <div class="alert alert-warning">
-            <strong>NOT on the schedule:</strong> Billing computation
-            (<code>AllocationBilling</code> and <code>SlurmAccountUsagePeriod</code>
-            rows) is <strong>manual only</strong>. New billing rows appear only
-            when staff presses <strong>Compute Billing</strong> on
-            <code>/billing/report/</code>, or via the CLI below. The 15-min
-            <code>sync_slurm_all</code> task never writes to the billing ledger.
-            Rationale: staff asked for a predictable, explicit compute action so
-            the report never gains new rows on its own.
-          </div>
-
-          <div class="alert alert-info">
-            <strong>Audit Trail:</strong> Every task uses <code>hook=TASK_HOOK</code>
-            which creates a Django Admin <code>LogEntry</code> on completion.
-            View in <strong>Admin &gt; Administration &gt; Log entries</strong>.
-            REST vs CLI counters per operation live in
-            <strong>Admin &gt; Slurm Sync Metrics</strong>.
-          </div>
-
-          <h6>Manual Task Execution</h6>
-          <pre class="bg-light p-3 rounded">
-# Inside the coldfront container (note: use `coldfront`, not manage.py):
-docker exec coldfront coldfront sync_ldap             # LDAP sync
-docker exec coldfront coldfront sync_slurm            # Slurm sync (REST-first)
-docker exec coldfront coldfront collect_sacct         # Import jobs from slurmrestd
-docker exec coldfront coldfront collect_sacct --use-cli  # Force sacct CLI
-
-# Billing computation (manual only, matches UI button):
-docker exec coldfront coldfront recalculate_billing --all   # &rarr; AllocationBilling rows
-docker exec coldfront coldfront sync_job_usage              # &rarr; SlurmAccountUsagePeriod rows
-
-# Diagnostic side-by-side sreport vs slurmrestd:
-docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0</pre></div>
                   </div>
                 </div>
                 
@@ -2143,51 +2148,6 @@ docker exec coldfront coldfront shadow_compare_weekly_cap_usage --threshold 2.0<
                 
 
                 <div class="card">
-                  <div class="card-header" id="h38">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c38"
-                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
-                    </h5>
-                  </div>
-                  <div id="c38" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
-<h6>From inside the ColdFront container</h6>
-          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
-docker exec coldfront coldfront sync_slurm          # Full Slurm sync
-docker exec coldfront coldfront sync_ldap           # Full LDAP sync
-docker exec coldfront coldfront collect_sacct       # Import job data from sacct
-docker exec slurmctld sinfo -N                      # Node status
-docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
-docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
-docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
-<h6>Slurm Command</h6>
-          <pre class="bg-light p-3 rounded">
-# Set a cap:
-sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
-
-# Remove a cap (unlimited):
-sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
-The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
-            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
-            the limit does <em>not</em> reset usage.
-<h5>How it propagates</h5>
-<pre class="small">PI toggles Pause on the IO
-  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
-      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
-            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
-      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
-            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
-            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
-<p>The 15-minute full sync recomputes the same map for every account.
-<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
-before anything is written.</p>
-<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h40">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -2265,6 +2225,51 @@ your projects, storage and data are untouched.</p>
 <p>The limit is yours to change at any time, which is the point: it is a safety net
 against an unexpected bill, not an approval step. Only the PI can change it — a member
 of the project has to ask.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h38">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c38"
+                              aria-expanded="false">Staff CLI — container and sacctmgr commands</button>
+                    </h5>
+                  </div>
+                  <div id="c38" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Commands that only a cluster administrator can run: they need a shell on the management host (Docker) or on a login node with <code>sacctmgr</code> rights. PI-facing commands live in <strong>Useful CLI Commands</strong>.</p>
+<h6>From inside the ColdFront container</h6>
+          <pre class="bg-dark text-light p-3 rounded" style="font-size: 0.85rem;">
+docker exec coldfront coldfront sync_slurm          # Full Slurm sync
+docker exec coldfront coldfront sync_ldap           # Full LDAP sync
+docker exec coldfront coldfront collect_sacct       # Import job data from sacct
+docker exec slurmctld sinfo -N                      # Node status
+docker exec slurmctld scontrol reconfigure          # Reload slurm.conf
+docker exec login01 su - &lt;user&gt; -c 'sbalance --week'  # Test as user
+docker exec login01 su - &lt;user&gt; -c 'sassoc --clusters' # List clusters</pre>
+<h6>Slurm Command</h6>
+          <pre class="bg-light p-3 rounded">
+# Set a cap:
+sacctmgr modify account where name=pi001_f01_a set GrpTRESMins=billing=1800000
+
+# Remove a cap (unlimited):
+sacctmgr modify account where name=pi002 set GrpTRESMins=billing=-1</pre>
+The Allocation Attribute admin action &ldquo;Zero accrued Slurm usage&rdquo; runs
+            <code>sacctmgr modify account &hellip; set RawUsage=0</code> &mdash; clearing and re-applying
+            the limit does <em>not</em> reset usage.
+<h5>How it propagates</h5>
+<pre class="small">PI toggles Pause on the IO
+  &rarr; CostCenter.post_save (signals.on_cost_center_saved; pre_save snapshots the flag)
+      &rarr; recalculate_billing_for_queryset() on every allocation linked role='pay'
+            (in-transaction; also re-exports qos_config.lua no_charge_accounts)
+      &rarr; signals._dispatch_pi() &rarr; tasks.sync_for_pi &rarr; per-PI Slurm sync
+            collect_coldfront_acc_info: accounts[id]['billing_paused'] = ALL pay IOs paused?
+            coldfront2slurm: sacctmgr modify account where name=X set GrpSubmitJobs=0 | -1</pre>
+<p>The 15-minute full sync recomputes the same map for every account.
+<code>sync_slurm --dry-run</code> prints <code>[DRY-RUN] GrpSubmitJobs=0 for &lt;account&gt;</code>
+before anything is written.</p>
+<div class="alert alert-warning mt-3"><strong>Caps are per reset period, not per week.</strong> The <code>billing</code> TRES above is consumed against the counter Slurm clears on <code>PriorityUsageResetPeriod</code> — <strong>MONTHLY</strong> on cluster-x since 2026-09-21. Clearing and re-applying a limit does <em>not</em> reset accrued usage; only <code>sacctmgr modify account &hellip; set RawUsage=0</code> (or the scheduled reset) does.</div></div>
                   </div>
                 </div>
                 
@@ -2612,9 +2617,9 @@ Slurm secret.</p>
               <tr><td><i class="fas fa-project-diagram fa-fw"></i> Projects</td><td>My Projects, Allocations and Resources. PIs also get <strong>User Allocations</strong> &mdash; every allocation their users belong to.</td></tr>
               <tr><td><i class="fas fa-chalkboard-teacher fa-fw"></i> My Classes <em>(PI)</em></td><td><code>/classes/</code> &mdash; the PI's class resource requests: <strong>Class Request</strong> (course code, dates, roster), TA managers, resend password links to selected students, <strong>Request more students</strong>. Staff decide on <strong>Class Requests</strong>.</td></tr>
               <tr><td><i class="fas fa-hdd fa-fw"></i> My Storage <em>(PI)</em></td><td><code>/storage/</code> &mdash; every project of the PI with its provisioned Cache / Project Storage, pending requests and the monthly estimate at current rates.</td></tr>
-              <tr><td><i class="fas fa-file-invoice fa-fw"></i> My Usage &amp; Billing <em>(PI)</em></td><td>Per-allocation usage and charges, invoices, and the PI's Cost Centers card.</td></tr>
+              <tr><td><i class="fas fa-file-invoice fa-fw"></i> My Usage &amp; Billing <em>(PI)</em></td><td>Per-allocation usage and charges, invoices, the PI's Cost Centers card, and the AI Inference charges of the PI's projects (last 12 months, each month with its invoice).</td></tr>
               <tr><td><i class="fas fa-wallet fa-fw"></i> Cost Centers <em>(PI)</em></td><td><code>/billing/cost-centers/</code> &mdash; the PI's IO Numbers: create, edit, and <strong>pause/resume</strong> billing on an IO. While every pay IO of an allocation is paused the allocation is recomputed as <strong>No Charge</strong> and its Slurm account accepts no new job submissions; the free default (scavenger) account is never affected.</td></tr>
-              <tr><td><i class="fas fa-chart-line fa-fw"></i> Billing Report <em>(PI)</em></td><td>The PI's own monthly billing report.</td></tr>
+              <tr><td><i class="fas fa-chart-line fa-fw"></i> Billing Report <em>(PI)</em></td><td>The PI's own billing report (Billing Report by PI) over the dates chosen: one row per allocation and one per AI Inference, with a CSV export.</td></tr>
               <tr class="table-secondary"><td colspan="2"><strong><i class="fas fa-briefcase fa-fw"></i> Jobs</strong></td></tr>
               <tr><td><i class="fas fa-chart-bar fa-fw"></i> Metrics</td><td>XDMoD-style job analytics — group by user, account, partition, QOS. Summary cards, CSV export, sortable columns. PI sees own jobs; staff sees all.</td></tr>
               <tr><td><i class="fas fa-paper-plane fa-fw"></i> Submit</td><td>Web-based job submission — paste a batch script, choose partition + account, see live cost estimate. Paid partitions show confirmation modal.</td></tr>
@@ -3665,37 +3670,6 @@ Ask students to copy anything they need before the end date.</p></div>
                 
 
                 <div class="card">
-                  <div class="card-header" id="h44">
-                    <h5 class="mb-0">
-                      <button class="btn btn-link collapsed" type="button"
-                              data-toggle="collapse" data-target="#c44"
-                              aria-expanded="false">Your accounts right now</button>
-                    </h5>
-                  </div>
-                  <div id="c44" class="collapse " data-parent="#helpAccordion">
-                    <div class="card-body"><p>The card at the top of <strong>Jobs &gt; Metrics</strong> shows your accounts on the cluster as
-they are right now, refreshed every minute. It does not follow the date filter of the page: that
-filter is for the history of finished jobs below it.</p>
-<ul>
-  <li><strong>PI and project Managers</strong> see every job of the project's accounts and the
-      members' numbers. <strong>Members</strong> see their own jobs plus the account totals.</li>
-  <li><strong>GPUs running</strong> shows the PI GPU cap when the cluster sets one: it counts the
-      GPUs in use across all of the PI's accounts.</li>
-  <li><strong>Why your jobs are pending</strong> says, for each reason, what it means and what to
-      do: waiting for free GPUs or behind higher-priority jobs (nothing to do but wait), a limit
-      (the member's <em>GPUs at once</em>, the PI GPU cap, the condo purchase, the budget of the
-      period), or the job itself (a dependency, a hold: release it with
-      <code>scontrol release &lt;jobid&gt;</code>).</li>
-  <li><strong>Fairshare</strong>: higher starts sooner. An account that used more than its share
-      recently starts later.</li>
-  <li><strong>Jobs</strong> lists an account's running and pending jobs; the chart icon opens the
-      jobstats report of a running job. Finished jobs are on the allocation page (Jobs Analyze).</li>
-</ul></div>
-                  </div>
-                </div>
-                
-
-                <div class="card">
                   <div class="card-header" id="h46">
                     <h5 class="mb-0">
                       <button class="btn btn-link collapsed" type="button"
@@ -3734,6 +3708,237 @@ Deleting a TA&rsquo;s last class by hand (Delete Class), or the role ending with
 </ul>
 <p>Staff cannot take the role while the TA owns a live class; a promoted TA with no class keeps it until staff
 demote. Every promote, demote and automatic step goes to the Audit Trail.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h44">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c44"
+                              aria-expanded="false">Your accounts right now</button>
+                    </h5>
+                  </div>
+                  <div id="c44" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>The card at the top of <strong>Jobs &gt; Metrics</strong> shows your accounts on the cluster as
+they are right now, refreshed every minute. It does not follow the date filter of the page: that
+filter is for the history of finished jobs below it.</p>
+<ul>
+  <li><strong>PI and project Managers</strong> see every job of the project's accounts and the
+      members' numbers. <strong>Members</strong> see their own jobs plus the account totals.</li>
+  <li><strong>GPUs running</strong> shows the PI GPU cap when the cluster sets one: it counts the
+      GPUs in use across all of the PI's accounts.</li>
+  <li><strong>Why your jobs are pending</strong> says, for each reason, what it means and what to
+      do: waiting for free GPUs or behind higher-priority jobs (nothing to do but wait), a limit
+      (the member's <em>GPUs at once</em>, the PI GPU cap, the condo purchase, the budget of the
+      period), or the job itself (a dependency, a hold: release it with
+      <code>scontrol release &lt;jobid&gt;</code>).</li>
+  <li><strong>Fairshare</strong>: higher starts sooner. An account that used more than its share
+      recently starts later.</li>
+  <li><strong>Jobs</strong> lists an account's running and pending jobs; the chart icon opens the
+      jobstats report of a running job. Finished jobs are on the allocation page (Jobs Analyze).</li>
+</ul></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h47">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c47"
+                              aria-expanded="false">AI Inference Billing</button>
+                    </h5>
+                  </div>
+                  <div id="c47" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>AI Inference is billed per token, in <strong>Service Units</strong> (1 SU = $0.001), to the pay IO of the
+AI Inference the caller&rsquo;s key names (<code>&lt;AI Inference name&gt;:&lt;REST API Token&gt;</code>).</p>
+<ol>
+<li><strong>Rates</strong> (Rate Management, superuser): rate types <em>AI input, per 1M tokens</em> and
+<em>AI output, per 1M tokens</em>, scoped by <strong>AI model</strong> (the name the gateway lists; blank = every
+model without a rate of its own). The rate is $ per 1M tokens, so SU per 1M = $ &times; 1000. Keep the rows
+global (no cluster). A new price = a new row with its Effective From date; past months keep the rate they were
+priced at. The rate is meant to cover the GPU hours of the model jobs, idle time included.</li>
+<li><strong>Usage import</strong> (<code>import_ai_usage_task</code>, hourly): reads from the gateway the tokens of
+each user and model for today and the two days before, on the <strong>local day each request ended</strong>
+(the gateway records a request when it ends). Requests that failed on the platform&rsquo;s side (capacity,
+upstream timeout or error, network, gateway) are left out, like a job ended by NODE_FAIL; a request the caller
+cancelled is kept with the tokens the gateway recorded for it (its estimate of the answer, up to the request&rsquo;s
+<code>max_tokens</code>), like CANCELLED / TIMEOUT. The gateway is the truth for those days. Backfill with
+<code>coldfront import_ai_usage --since YYYY-MM-DD</code>. Keep the gateway&rsquo;s response cache off: its hits
+record tokens the gateway itself does not charge.</li>
+<li><strong>Billing month</strong>: the month the request ended, the rule compute jobs follow.</li>
+<li><strong>Periods</strong>: <strong>Compute Billing</strong> prices the month into one AI Inference period per AI
+Inference (each day at the rate in effect that day) and keeps its payment status
+(<code>coldfront sync_ai_billing --month YYYY-MM</code> does the same). A period starts <em>No Charge</em> while the
+"No charge" box is ticked (except the billing pilot&rsquo;s Billing project) or when the pay IO is a no-charge IO (a
+class). The Billing Report&rsquo;s AI Inference card lists the month per AI Inference, model and user, with the
+charge, the payment status dropdown and the invoice (PDF, text); the AI Inference page shows its monthly charges
+to the PI and Managers. The CSV files add each AI Inference to its IO&rsquo;s total.</li>
+<li><strong>Overdue</strong>: a period marked Overdue pauses the IO it was billed to, with the grace window of the
+compute invoices; while paused, every call naming that AI Inference is refused and the gateway group is
+suspended. Paid or No Charge lifts it.</li>
+<li><strong>AI model cost</strong> (Billing Report, staff): per model and month, the SU of its Slurm jobs (named
+<code>&lt;prefix&gt;&lt;model&gt;</code>, prefix and accounts in Admin &gt; AI Inference settings) against the tokens
+served and the SU billed for them. Use it to review the rates.</li>
+</ol>
+<p id="ai-help-gateway-prices"><strong>Prices live in the gateway.</strong> Billing Rates stays the place to edit them. Besides <em>AI input</em> and <em>AI output, per 1M tokens</em>, the rate types <em>AI cached input, per 1M tokens</em> (prompt tokens the model read from its cache; no row = the input price), <em>AI audio, per second</em> and <em>AI image, per image</em>; a model&rsquo;s own rows, else the rows for every model. The hourly <code>push_ai_prices_task</code>, and every save or delete of an AI rate, writes the prices in effect today to each catalog model in the gateway, only where they differ, and reads them back; a model with no AI rate at all is set to 0 (a price typed in the gateway panel is never billed) and listed in the result. The gateway charges each request at its model&rsquo;s price when it runs and freezes that cost; the usage import records it per user, model and day, and Compute Billing sums it per model (SU = $ &times; 1000, rounded once per model). <strong>Gateway prices since</strong> (Admin &gt; AI Inference settings) is set once, to the day after the first push that leaves a priced model right in the gateway; a date typed there first is kept, and later pushes never change it. From that day on the gateway&rsquo;s cost is final: a rate dated in the past never changes what earlier requests cost, and a rate added now prices later requests only. Days before it are priced by tokens &times; the rate in effect that day, so for those days a new or backdated rate counts at the next Compute Billing. Tokens the gateway charged 0 while a rate was in effect (a model that ran before its price reached it), and requests of a speech to text model it charged 0 while an <em>AI audio</em> rate above 0 was in effect, are flagged like tokens with no rate, and stay at 0; an <em>AI audio</em> rate of 0 makes speech to text free on purpose, with no flag. The gateway version in use stores the audio price but does not apply it yet: a speech-to-text request costs its tokens only. Run it now with the action on Admin &gt; AI Inference settings or <code>coldfront push_ai_prices</code> (<code>--dry-run</code>).</p>
+<p id="ai-help-pi-billing-pages"><strong>On the PI billing pages.</strong> <strong>Billing Report by PI</strong> adds one row per AI Inference with usage between the chosen dates (Type <em>AI</em>), priced live the way Compute Billing prices a month (the gateway&rsquo;s cost from <strong>Gateway prices since</strong>, tokens &times; the rate in effect before it), on the day each request ended; a whole month therefore matches the month&rsquo;s period, which Compute Billing writes from the same usage. The row shows the models used in the Partition column and the tokens and requests under them, counts in <strong>Total SU</strong> and <strong>Total Charges</strong> but not in jobs or hours, is 0 on a no-charge IO, and carries a <em>rate missing</em> badge when some tokens are priced at 0 (no rate in effect, or the gateway did not hold the price yet). Scope and filters are the job rows&rsquo;: a PI sees their own projects, the Financial role the affiliations granted to it (the project&rsquo;s affiliation), staff every PI; the IO filter matches the AI Inference&rsquo;s pay IO. The CSV writes these rows with Type <code>AI</code>, Basis <code>ai</code> (<code>no_charge</code> on a no-charge IO, the rule of the job rows), the models in Partition, Jobs and Hours blank, and a trailing <strong>Tokens</strong> column (blank on job rows). <strong>My Usage &amp; Billing</strong> has an <strong>AI Inference</strong> section when the PI&rsquo;s projects have AI Inference periods: the last 12 months, newest first, with the tokens, the charge in SU (and in $ while billing amounts are shown and the period is not No Charge), the payment status and each period&rsquo;s invoice (PDF, text).</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h49">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c49"
+                              aria-expanded="false">AI Models: Stop When Idle</button>
+                    </h5>
+                  </div>
+                  <div id="c49" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>The gateway launches each model as a Slurm job and keeps it running; it never starts a model because a call
+arrived, and a model with no copy running only answers an error. The portal therefore stops idle models and lets
+users start them again:</p>
+<ul>
+<li><strong>Stop when idle</strong> (<code>ai_model_idle_stop_task</code>, every 15 minutes): a running model the
+gateway launches is stopped (its job cancelled, its launch settings kept) after its <strong>Stop after idle
+(minutes)</strong> without a call. Default 240 (4 hours) for every model; blank = always on. The first check
+that finds it idle only marks it; the next one (10 minutes or more later) stops it if still no call shows up,
+because the gateway writes its call log in batches, so a model stops between 4 h and about 4 h 15. Set it on
+<strong>Admin &gt; AI models</strong> (editable in the list). A model the portal started is never stopped inside
+that window. A model the gateway reaches at a fixed address (not launched as a job) is shown as
+<em>Always on</em> and never touched.</li>
+<li><strong>Start</strong>: the AI Inference page shows each model as Running, Starting, Stopped or Always on.
+Anyone listed on an active AI Inference that allows a stopped model, its PI and Managers, and staff can press
+<strong>Start</strong>; the model is ready in a few minutes and calls before that fail. Not offered while the AI
+Inference&rsquo;s access is held (IO paused or inactive, End Date passed).</li>
+<li>Staff: <strong>Admin &gt; AI models</strong> actions "Start / Stop the selected models now", or
+<code>coldfront ai_model_power [--dry-run] [--start MODEL] [--stop MODEL]</code>.</li>
+</ul>
+<p>Why: the token price covers the GPU hours of the model jobs, idle time included; stopping a model nobody calls
+keeps that share small. The AI model cost table on the Billing Report shows the SU each model&rsquo;s jobs used.</p>
+<p id="ai-help-service-groups"><strong>Models an CLOACK service uses</strong> (the helpdesk AI): a service calls the gateway with a key of its own in a group named <code>svc-&lt;name&gt;</code> (<code>ai-gateway/service-key.py</code>). A model in the allowed list of such a group is never stopped for idleness and the AI Inference page shows it as <em>Always on</em>; the hourly usage import counts that group&rsquo;s tokens apart, never billed. Staff can still stop it by hand.</p>
+<p id="ai-help-start-on-call"><strong>Start on the first call</strong>: while <em>Start a stopped model on the first call</em> is ticked (Admin &gt; AI Inference settings, on by default), a call to a stopped model starts it within a minute; that call fails and the model is ready a few minutes later. Only a model the idle stop stopped starts this way; one staff stopped (Stop here, or outside the portal) stays stopped until Start. See AI Models: Automatic Deploy and Start.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h50">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c50"
+                              aria-expanded="false">AI Models: Automatic Deploy and Start</button>
+                    </h5>
+                  </div>
+                  <div id="c50" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>Model requests are frequent, so the model catalog is data in ColdFront: each AI model carries a
+<strong>deployment card</strong> (Admin &gt; AI models: Hugging Face repo, architecture, weights size, GPUs, CPUs,
+memory, max context, vLLM arguments, capabilities, copies) and ColdFront launches it through the gateway with the
+same two administration calls as <code>ai-gateway/deploy-models.sh</code> (create the model, then its Slurm launch
+settings with the vLLM job script). <code>deploy-models.sh</code> stays as the emergency tool.</p>
+<ol>
+<li><strong>Approve</strong> a Hugging Face model request on <strong>AI Inference Review</strong>. ColdFront reads
+its model card (license, gated, parameters per dtype; <code>config.json</code>: architecture, dtype, quantization,
+max positions) and drafts the card on a new catalog row named like the request, copied from the closest model in
+production (same kind, same architecture, nearest size; tool and reasoning parsers are copied only for the same
+architecture). Only a model that is offered and listed by the gateway counts as production, never a card whose
+deploy failed or is still running. The row is not offered to anyone until the model answers. A request for another provider is marked
+<em>Not deployed automatically</em>.</li>
+<li><strong>Automatic checks</strong>, each with its reason, on the <strong>Model pipeline</strong> card: pool
+settings set; model card read; not gated; license on the accepted list; architecture on the supported list (proven
+on our vLLM pin); <strong>fits one GPU</strong> (weights x 1.2 + 2 GB must fit in the 90% of one GPU vLLM takes;
+the weights are estimated from the parameter count per dtype, a quantized model's packed weights at its bits);
+room in the pool (GPUs held by the launched models plus this one, at most Max GPUs for models); name free in the
+gateway and the catalog, and not matching <em>Models to leave out</em> (Admin &gt; AI Inference settings: the
+catalog sync hides those names, so the request form refuses them too); <strong>a price in Billing Rates</strong> (AI input and AI output, the model's own row or
+the row for every model); the test call possible (<em>Gateway address (for ColdFront)</em> set to the gateway's
+internal <code>/v1</code> address, and a <em>Gateway key</em>: through the address users call that key may only list
+the models). A card whose name, Hugging Face repo or vLLM arguments could not safely reach the job script fails the
+<em>Deployment card</em> check (the script quotes each of them), and so does a card whose name differs from the
+request's <em>Name in the API</em>: the model is checked, priced, deployed and announced to the requester under
+the card's name, so rename one of the two until they match. The checks judge the repo that was read: after
+pointing the card at another repo, press <strong>Draft again</strong>, which reads that repo (other edits to the card
+are replaced). The gateway calls a deploy makes are shown under <em>Gateway calls (dry run)</em>.</li>
+<li><strong>Deploy</strong> (enabled once every check passes; every check runs again first). ColdFront creates the
+model and its launch settings, writes its prices, then every minute follows the first job: weights download and
+start, health, one test call through the gateway with ColdFront's own key (not billed). It then e-mails the
+requester: ready (the model is offered on the AI Inference pages), or failed with the reason (the model is stopped,
+its settings kept for staff; fix the card, <strong>Check again</strong>, <strong>Deploy</strong>). Not healthy
+after 4 hours = failed.</li>
+</ol>
+<p><strong>Switches</strong> (Admin &gt; AI Inference settings):</p>
+<ul>
+<li><strong>Deploy right after Approve</strong> (off by default): deploy at once when every check passes. It stays
+off until the production model pool is decided with ops; until then staff press Deploy.</li>
+<li><strong>Start a stopped model on the first call</strong> (on by default): the gateway never starts a model
+because a call arrived; a call to a stopped model fails (HTTP 502, logged by the gateway as a platform failure).
+Every minute ColdFront reads those failures and starts the model, the same call as the Start button; it is ready
+in a few minutes, the call itself still fails. At most <strong>Automatic starts per model per hour</strong>
+(default 2). When the pool is full the model shows <em>Waiting for a GPU</em> and starts when a GPU is free, while
+calls keep coming (up to 30 minutes after the last one). It shows <em>Stopped</em> again at the next idle check
+once nothing would start it (this switch turned off, the idle window blanked, the model stopped by staff, its
+launch settings disabled). Whoever may press Start on a stopped model may press it on a waiting one. Start does not look at <em>Max GPUs for models</em> (only a deploy and an automatic start wait for a free GPU), so on a waiting model it starts the model at once, past that limit. Only a model the idle stop stopped starts this way:
+never a model staff stopped, in the portal (Stop) or outside it (<code>deploy-models.sh --stop</code>, the gateway
+panel), nor one stopped before ColdFront recorded why (press Start once); never an always-on model (no idle window),
+a model the gateway reaches at a fixed address, a model whose launch settings are disabled. A start brings back the
+copies on the card. Off = only the Start button starts a model. The idle stop is unchanged.</li>
+</ul>
+<p><strong>The pool</strong> (needs ops): cluster, partition, account (a service account), QOS, nodes to exclude
+(the gateway cannot ask for a reservation), time limit, GPU memory per GPU, Max GPUs for models, the shared
+weights cache directory, the vLLM image. A deploy is refused while partition, account, GPU memory, Max GPUs,
+weights directory or image is blank. Supported architectures and accepted licenses are lists in the same place.
+Command: <code>coldfront ai_model_pipeline</code> (one pass), <code>--auto-start --dry-run</code>,
+<code>--check N --show-plan</code>, <code>--draft N</code>, <code>--deploy N</code> (N = the model request);
+<code>--dry-run</code> goes only with <code>--auto-start</code>. A pass from the command, the Admin action or the task
+holds one lock: a second one at the same time is skipped.</p></div>
+                  </div>
+                </div>
+                
+
+                <div class="card">
+                  <div class="card-header" id="h51">
+                    <h5 class="mb-0">
+                      <button class="btn btn-link collapsed" type="button"
+                              data-toggle="collapse" data-target="#c51"
+                              aria-expanded="false">AI Models: Gateway Watch</button>
+                    </h5>
+                  </div>
+                  <div id="c51" class="collapse " data-parent="#helpAccordion">
+                    <div class="card-body"><p>The gateway launches each model as a Slurm job, submitted through slurmrestd with a Slurm token (a JWT) stored
+in its cluster settings. The token lives for its lifespan only: once it expires, the job handoff before each time
+limit fails and every model goes down at the end of its current job. The gateway also stops launching a model
+whose jobs keep failing. The <strong>gateway watch</strong> (<code>ai_gateway_watch_task</code>, hourly, while
+<em>Gateway watch enabled</em> is ticked on <strong>Admin &gt; AI Inference settings</strong>) keeps the token
+fresh and e-mails what keeps models from running.</p>
+<ul>
+<li><strong>Token renewal</strong>: when the token has fewer days left than <em>Renew when fewer days left</em>
+(default 10), none readable, or on <code>coldfront ai_gateway_watch --renew-now</code>, ColdFront mints one with
+<code>scontrol token</code> for the <em>Gateway Slurm user</em>, lifespan <em>Token lifespan (days)</em> (default
+30), in the controller container of its own Slurm cluster named like <em>Gateway Slurm cluster</em> (the cluster's
+name in the gateway). It writes only the token and that user to the gateway, reads them back (the token's user and
+an expiry of about the lifespan) and has the gateway test the token against slurmrestd. A failure before the token is written is e-mailed and tried again at the next hourly check. Once written, the token has replaced the previous one (the gateway never gives a stored token back): when the read back or the test fails, or the check is cut short, every hourly check tests it again and e-mails until it passes. The token is never logged, stored in ColdFront or e-mailed.</li>
+<li><strong>The renewal user</strong> is taken only from <em>Gateway Slurm user</em>, never from the gateway: a
+service account the model jobs run as, with its own Slurm association, not a person's account. root, slurm, munge, admin and coldfront are refused on save and at every check, as is anything that is not a lower-case username starting with a letter. Blank = no renewal; the watch
+still e-mails.
+When the gateway submits as another user or with another user's token, that is e-mailed and the token is not renewed, not even when it expires: the gateway counts a job as its own only when the job's user is its Slurm user, so changing that user while jobs of the old one run takes every model down. The watch never changes it on its own. Either set <em>Gateway Slurm user</em> to the user the gateway has, or follow the gateway bundle's procedure for switching the job user and then run <code>coldfront ai_gateway_watch --switch-user</code>, which refuses while model jobs of the old user are queued or running.</li>
+<li><strong>Alerts</strong> to <em>Alert e-mails</em> (blank = error lines in the log only): renewal failed, or a written token not passing the check;
+token expiring in under 3 days or expired; the gateway's cluster missing or turned off, or submitting as another user; the provisioner not
+reconciling the cluster for 30 minutes, or not polling the gateway; a launched model with copies wanted that the
+gateway paused or whose launches fail (its name, the reason the gateway gives, when it tries again); the gateway
+not reachable. Each problem is e-mailed again every 12 hours while it lasts; one that clears is forgotten, so its
+return is e-mailed at once.</li>
+<li><strong>The portal never retries a model</strong>: the gateway retries a failing model on its own (after 5,
+15, 30 and 60 minutes, then every hour), and Try again on the deployment in the gateway retries it at once once the
+cause is fixed (the job log usually says it). The watch only alerts.</li>
+</ul>
+<p>Each check is shown on <strong>Admin &gt; AI Inference settings</strong> (last check, its result, last
+renewal); each renewal is also in the audit trail. Run it now with <code>coldfront ai_gateway_watch</code>
+(<code>--dry-run</code> reads only; <code>--renew-now</code> renews for the same user; <code>--switch-user</code> changes the job user). By hand, without the portal: <code>scontrol token
+username=&lt;user&gt; lifespan=2592000</code> in the controller, then <code>obleth-apptainer.sh slurm-connect</code>
+on the gateway host with the token on standard input.</p></div>
                   </div>
                 </div>
                 

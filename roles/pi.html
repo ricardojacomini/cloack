@@ -204,8 +204,8 @@ with the same date and who removed them). Adding them back restores access.</p>
   with a tolerance; the accounting total is what a bill is based on.</li>
 </ul>
 <h3>5. Read the billing report</h3>
-<pre><code>/billing/report-by-pi/                  → your projects, per allocation
-/user/user-profile/ → &quot;My Usage &amp; Billing&quot;  → charges + invoice PDF
+<pre><code>/billing/report-by-pi/                  → your projects, per allocation and per AI Inference
+/user/user-profile/ → &quot;My Usage &amp; Billing&quot;  → charges + invoice PDF, AI Inference months
 /storage/                               → My Storage (provisioned + pending)
 </code></pre>
 <ul>
@@ -226,6 +226,12 @@ with the same date and who removed them). Adding them back restores access.</p>
   that used GPU is charged on GPU hours only, with CPU hours shown for
   transparency.</p>
 </li>
+<li><strong>AI Inference</strong> (tokens): the Billing Report adds one row per AI
+  Inference with usage between the dates you chose, Type <strong>AI</strong>, priced
+  live in SU (no jobs or hours; the models in the Partition column), and
+  counts it in Total SU and Total Charges; the CSV marks it Type <code>AI</code> and
+  adds a Tokens column. <strong>My Usage &amp; Billing</strong> lists the AI Inference
+  months of your projects (last 12), each with its own invoice.</li>
 <li>Cache and Project Storage are billed monthly regardless of compute
   activity; the "Project Storage" card shows the monthly estimate at
   current rates (cache × Cache rate + total × Project Storage rate) for
